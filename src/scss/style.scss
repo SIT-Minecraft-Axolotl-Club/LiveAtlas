@@ -1,0 +1,390 @@
+/*!
+ * Copyright 2022 James Lyne
+ *
+ * Some portions of this file were taken from https://github.com/webbukkit/dynmap.
+ * These portions are Copyright 2020 Dynmap Contributors.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+@import "mixins";
+@import "placeholders";
+@import "notifications";
+@import "leaflet";
+
+@keyframes spin {
+	0% {
+		transform: rotate(0deg);
+	}
+
+	100% {
+		transform: rotate(360deg);
+	}
+}
+
+@font-face {
+	font-family: 'Raleway';
+	font-style: normal;
+	font-weight: 100 900;
+	font-display: swap;
+	src: url(../assets/fonts/Raleway-VariableFont_wght.ttf) format("opentype-variations");
+}
+
+:root {
+	--ui-button-size: 5rem;
+	--ui-element-spacing: 1rem;
+
+	@media (max-width: 400px), (max-height: 480px) {
+		--ui-button-size: 4.4rem;
+		--ui-element-spacing: 0.7rem;
+	}
+}
+
+h1, h2, h3, h4, h5, h6 {
+	font-weight: 400;
+	margin-top: 0;
+	color: var(--text-emphasis);
+}
+
+h1 {
+	font-size: 3rem;
+}
+
+h2 {
+	font-size: 2rem;
+	line-height: 2.4rem;
+	margin-bottom: 1rem;
+}
+
+a {
+	color: var(--text-base);
+}
+
+button, [type=button] {
+	@extend %button;
+}
+
+input {
+	appearance: none;
+	background-color: var(--background-light);
+	box-shadow: none;
+	color: var(--text-base);
+	font-size: 1.6rem;
+	padding: 1rem;
+	border: 0.2rem solid var(--border-color);
+	border-radius: 0.3rem;
+
+	&:focus {
+		color: var(--text-emphasis);
+		outline-color: var(--text-emphasis);
+	}
+
+	@include focus-reset {
+		color: var(--text-base);
+	}
+
+	&[disabled] {
+		background-color: var(--background-disabled);
+		border-color: var(--border-color);
+		cursor: not-allowed;
+	}
+}
+
+:focus:not(:focus-visible) {
+	outline: none !important;
+}
+
+:focus {
+	outline: var(--outline-focus) solid 0.3rem !important;
+}
+
+:focus-visible {
+	outline: var(--outline-focus) solid 0.3rem !important;
+}
+
+.checkbox {
+	display: flex;
+	position: relative;
+	align-items: center;
+
+	&:before,
+	svg,
+	input[type=checkbox] {
+		position: absolute;
+		top: 0;
+		bottom: 0;
+		left: 0;
+		margin: auto 1rem auto 0;
+	}
+
+	&:before {
+		content: '';
+		width: 2.2rem;
+		height: 2.2rem;
+		border: 0.2rem solid #cccccc;
+		border-radius: 0.3rem;
+		background-color: transparent;
+		box-sizing: border-box;
+		z-index: 0;
+	}
+
+	input[type=checkbox] {
+		width: 2.4rem;
+		height: 2.4rem;
+		opacity: 0;
+		z-index: 2;
+
+		&:checked {
+			& ~ span {
+				color: var(--text-base);
+			}
+
+			& + svg {
+				opacity: 1;
+			}
+		}
+
+		&:focus ~ span:after {
+			content: '';
+			outline: var(--outline-focus) solid 0.3rem;
+			position: absolute;
+			top: 0;
+			right: -0.5rem;
+			bottom: 0;
+			left: -0.5rem;
+			border-radius: 0.5rem;
+		}
+
+		@include focus-reset {
+			& ~ span:after {
+				content: none;
+			}
+		}
+	}
+
+	svg {
+		opacity: 0;
+		transition: opacity 0.2s ease-in;
+		z-index: 1;
+	}
+
+	span {
+		color: var(--text-subtle);
+		padding-left: 3rem;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		display: block;
+	}
+}
+
+.menu {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	font-size: 1.6rem;
+	min-width: 0;
+
+	ul {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+	}
+
+	> li {
+		display: flex;
+		position: relative;
+
+		> button {
+			background-color: transparent;
+			flex-grow: 1;
+		}
+	}
+
+	> input[type=radio] {
+		clip: rect(1px, 1px, 1px, 1px);
+		height: 1px;
+		width: 1px;
+		position: absolute;
+		padding: 0;
+		border: none;
+
+		& + label {
+			@include button;
+			background-color: transparent;
+			margin-bottom: 0.1rem;
+		}
+
+		& + label:hover {
+			@include button-hovered;
+			position: relative;
+		}
+
+		&:checked + label {
+			@include button-pressed;
+			position: relative;
+		}
+
+		&:focus + label {
+			@include button-focused;
+		}
+
+		&:focus:not(:focus-visible) + label {
+			z-index: auto;
+			outline: none !important;
+		}
+
+		&:active + label {
+			@include button-active;
+		}
+
+		&:disabled + label {
+			@include button-disabled;
+		}
+	}
+
+	& > li > button, & > input[type=radio] + label, & > button {
+		text-overflow: ellipsis;
+		overflow: hidden;
+		white-space: nowrap;
+		text-align: left;
+		border-radius: 0.5rem;
+	}
+
+	& > button {
+		width: 100%;
+		text-align: center;
+	}
+}
+
+//noinspection CssOverwrittenProperties
+img {
+    image-rendering: crisp-edges; //Firefox
+    image-rendering: pixelated;
+}
+
+.clock {
+	@extend %panel;
+	position: relative;
+    width: 15rem;
+    height: 6rem;
+    z-index: 50;
+	font-family: monospace;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	padding: 0.5rem 2rem;
+	overflow: hidden;
+
+	.clock__time {
+		text-align: center;
+		font-size: 2rem;
+		line-height: 2rem;
+		margin-top: auto;
+		background-color: var(--background-base);
+		z-index: 1;
+		padding: 0.1rem 0.1rem 0;
+		border-radius: 0.3rem;
+
+		&.night {
+			color: var(--text-night);
+		}
+
+		&.day {
+			color: var(--text-day);
+		}
+
+		&.night, &.day {
+			transition: color 8s 8s linear;
+		}
+	}
+
+	.clock__sun,
+	.clock__moon {
+		position: absolute;
+		top: 0;
+		bottom: 0;
+		left: 0;
+		right: 0;
+
+		svg {
+			width: 15rem;
+			height: 12rem;
+		}
+	}
+
+	&.clock--digital {
+		justify-content: center;
+		height: var(--ui-button-size);
+		width: auto;
+
+		.clock__sun,
+		.clock__moon {
+			display: none;
+		}
+
+		.clock__time {
+			margin: 0;
+			font-size: 3rem;
+		}
+	}
+
+	@media (max-width: 480px), (max-height: 480px) {
+		transform: scale(calc((1/6)*5));
+    	transform-origin: top center
+	}
+}
+
+.form {
+	.form__group {
+		margin-bottom: 1.5rem;
+		display: flex;
+		flex-direction: column;
+	}
+
+	.form__label {
+		font-size: 1.6rem;
+		margin-bottom: 0.5rem;
+		color: var(--text-emphasis);
+	}
+
+	&.form--invalid input:invalid {
+		border-color: var(--border-error);
+	}
+}
+
+.alert {
+	display: flex;
+	flex-direction: column;
+	padding: 1rem;
+	background-color: var(--background-error);
+	border-radius: var(--border-radius);
+}
+
+@media print {
+	@page {
+		size: 297mm 210mm;
+	}
+}
+
+/* Hide the clock, chat button, Leaflet map control */
+.leaflet-control-clock,
+.clock,
+.leaflet-control-chat,
+.button--players,
+// .leaflet-control-zoom,
+// .leaflet-control-layers,
+.leaflet-control-coordinates,
+.leaflet-control-link
+ {
+    display: none !important;
+}

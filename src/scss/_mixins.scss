@@ -1,0 +1,105 @@
+/*!
+ * Copyright 2022 James Lyne
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+/* Mixin for resetting :focus styles on browsers supporting :focus-visible */
+@mixin focus-reset() {
+	&:focus:not(:focus-visible) {
+		@content;
+	}
+}
+
+@mixin button {
+	appearance: none;
+	box-shadow: none;
+	background-color: var(--background-base);
+	color: var(--text-base);
+	border-radius: var(--border-radius);
+	border: none;
+	cursor: pointer;
+	display: block;
+	text-align: center;
+	position: relative;
+	transition: color 0.2s ease-in, background-color 0.2s ease-in;
+	font-size: 1.6rem;
+	font-family: Raleway, sans-serif;
+	box-sizing: border-box;
+	text-shadow: var(--text-shadow);
+	user-select: none;
+	padding: 0.8rem 0.8rem 0.7rem;
+	line-height: 2rem;
+	-webkit-tap-highlight-color: transparent;
+
+	.svg-icon {
+		display: inline-block;
+		max-width: 3rem;
+		max-height: 3rem;
+		pointer-events: none;
+
+		&:only-child {
+			position: absolute;
+			width: calc(100% - 1.6rem);
+			height: calc(100% - 1.6rem);
+			min-width: 1.5rem;
+			min-height: 1.5rem;
+			top: 0;
+			right: 0;
+			bottom: 0;
+			left: 0;
+			margin: auto;
+		}
+	}
+
+	> span {
+		display: block;
+		text-overflow: inherit;
+		overflow: inherit;
+		white-space: inherit;
+	}
+}
+
+@mixin button-hovered {
+	background-color: var(--background-hover);
+	color: var(--text-hover);
+}
+
+@mixin button-pressed {
+	background-color: var(--background-selected);
+	color: var(--text-selected);
+	font-weight: 700;
+	text-shadow: none;
+}
+
+@mixin button-focused {
+	outline: var(--outline-focus) solid 0.3rem !important;
+	z-index: 1;
+	border-color: var(--background-dark);
+}
+
+@mixin button-active {
+	background-color: var(--background-active);
+	color: var(--text-active);
+}
+
+@mixin button-disabled {
+	background-color: var(--background-disabled);
+	color: var(--text-disabled);
+	cursor: not-allowed;
+
+	&:hover, &:active, &:focus {
+		background-color: var(--background-disabled);
+		color: var(--text-disabled);
+	}
+}
