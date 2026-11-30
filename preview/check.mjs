@@ -551,7 +551,13 @@ const mobileLayout = await evaluate(`
   const keys = [...doc.querySelectorAll('#touchkeys button')].map(b => {
     const box = b.getBoundingClientRect();
     const style = doc.defaultView.getComputedStyle(b);
-    return {w: Math.round(box.width), h: Math.round(box.height), radius: style.borderRadius, text: (b.textContent || '').trim()};
+    const topElement = doc.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+    return {
+      x: Math.round(box.x), y: Math.round(box.y), w: Math.round(box.width), h: Math.round(box.height),
+      radius: style.borderRadius, text: (b.textContent || '').trim(), background: style.backgroundImage,
+      opacity: style.opacity, visibility: style.visibility, display: style.display, zIndex: style.zIndex,
+      position: style.position, topElement: topElement ? (topElement.id || topElement.className || topElement.tagName) : null,
+    };
   });
   return {
     innerWidth: 390,
@@ -576,13 +582,13 @@ if (mobileLayout.hotbar && 844 - (mobileLayout.hotbar.y + mobileLayout.hotbar.h)
   fail('mobile hotbar is not anchored to the bottom of the screen (gap ' + (844 - (mobileLayout.hotbar.y + mobileLayout.hotbar.h)) + 'px)');
 }
 if (!mobileLayout.stick || mobileLayout.stick.w < 40) fail('mobile real scene joystick is too small');
-if (!mobileLayout.stickSize || parseFloat(mobileLayout.stickSize.radius) < mobileLayout.stickSize.w * 0.4) {
-  fail('mobile joystick is not a round Bedrock-style control');
+if (!mobileLayout.stickSize || parseFloat(mobileLayout.stickSize.radius) < 8) {
+  fail('mobile joystick is not a Bedrock-style rounded pad: ' + JSON.stringify(mobileLayout.stickSize));
 }
 if (!mobileLayout.actionButtons.length) fail('mobile action buttons are missing');
 for (const button of mobileLayout.actionButtons) {
   if (button.w < 56 || button.h < 56) fail('mobile action button is too small for a Bedrock-style control: ' + JSON.stringify(button));
-  if (parseFloat(button.radius) < button.w * 0.4) fail('mobile action button is not round: ' + JSON.stringify(button));
+  if (!/gui\/touch\//.test(button.background)) fail('mobile action button does not use a vanilla Bedrock touch texture: ' + JSON.stringify(button));
 }
 if (mobileLayout.rotate && mobileLayout.rotate.display !== 'none' && mobileLayout.rotate.w * mobileLayout.rotate.h > 390 * 844 * 0.5) {
   fail('mobile real scene is blocked by the rotate overlay');

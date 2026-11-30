@@ -44,6 +44,7 @@ export async function buildTour({data,settings,progress,notify,sound,onArea,onEr
  const FLY_BASE=18,FLY_SPRINT=45,FLY_LIFT=16,FLY_MIN_Y=-40,FLY_MAX_Y=320;
  function inputLabels(){
   $('modeLabel').textContent=(walking?'漫步校园 · 步行 · ':'旁观飞行 · ')+(cameraMode?'第三人称':'第一人称');
+  document.body.classList.toggle('is-flying',!walking);
   $('hintBar').textContent=walking?'WASD 行走　·　空格跳跃　·　R 疾跑　·　Shift 潜行　·　E 开门　·　V 视角　·　F 飞行':'WASD 平移　·　空格上升　·　Shift/C 下降　·　R 加速　·　V 视角　·　F 步行';
   const pad=$('touchkeys')?.querySelectorAll('button');
   if(pad&&pad.length===3){pad[0].textContent=walking?'跳':'升';pad[1].textContent=walking?'蹲':'降';pad[2].dataset.key=walking?'KeyR':'ShiftLeft';pad[2].textContent='速'}
@@ -260,7 +261,7 @@ export async function buildTour({data,settings,progress,notify,sound,onArea,onEr
  document.addEventListener('mousemove',e=>{if(document.pointerLockElement===canvas)look(e.movementX,e.movementY)});
  canvas.addEventListener('lostpointercapture',()=>lookTouch=null);
  const joy=$('stick'),nub=joy.firstElementChild;
- function touchMove(e){wake();const b=joy.getBoundingClientRect();stickX=clamp((e.clientX-b.left-b.width/2)/28,-1,1);stickY=clamp((e.clientY-b.top-b.height/2)/28,-1,1);nub.style.transform='translate('+stickX*22+'px,'+stickY*22+'px)'}
+ function touchMove(e){wake();const b=joy.getBoundingClientRect();stickX=clamp((e.clientX-b.left-b.width/2)/(b.width*.26),-1,1);stickY=clamp((e.clientY-b.top-b.height/2)/(b.height*.26),-1,1);nub.style.transform='translate('+stickX*(b.width*.235)+'px,'+stickY*(b.height*.235)+'px)'}
  joy.addEventListener('pointerdown',e=>{stickTouch=e.pointerId;joy.setPointerCapture(e.pointerId);touchMove(e)});
  joy.addEventListener('pointermove',e=>{if(e.pointerId===stickTouch)touchMove(e)});joy.addEventListener('lostpointercapture',()=>{stickTouch=null;stickX=stickY=0;nub.style.transform=''});
  document.querySelectorAll('[data-key]').forEach(b=>{b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);keys.add(b.dataset.key);wake()};b.onlostpointercapture=()=>keys.delete(b.dataset.key)});

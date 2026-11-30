@@ -147,7 +147,10 @@ const server = http.createServer(async (req, res) => {
       const relative = pathname.slice('/campus/'.length);
       const file = safeJoin(campus, relative || 'index.html');
       if (file && await sendFile(res, file, req)) return;
-      if (file && await sendFile(res, path.join(campus, 'index.html'), req)) return;
+      // SPA fallback only for extension-less routes; missing assets must 404 loudly.
+      if (!path.extname(relative) && file) {
+        if (await sendFile(res, path.join(campus, 'index.html'), req)) return;
+      }
     }
 
     // Built LiveAtlas frontend.

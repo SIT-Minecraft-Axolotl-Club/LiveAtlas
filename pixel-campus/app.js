@@ -180,12 +180,18 @@ window.addEventListener('message',e=>{
  entryRequest=msg;scheduleEntry()
 });
 icons();sync();getData().catch(()=>{});
-// 触屏动作按钮只有「跳/蹲」两个（不提供疾跑按钮），随步行/旁观飞行切换为「跳/蹲」↔「升/降」。
+// 触屏动作按钮只有「跳/蹲」两个（不提供疾跑按钮），随步行/旁观飞行切换图标与 aria 文案。
 setInterval(()=>{
  const pad=$('touchkeys')?.querySelectorAll('button');
  if(!pad||pad.length!==2||!game?.mode)return;
- const fly=game.flying,j=fly?'升':'跳',s=fly?'降':'蹲';
- if(pad[0].textContent!==j)pad[0].textContent=j;
- if(pad[1].textContent!==s)pad[1].textContent=s
+ const fly=game.flying;
+ document.body.classList.toggle('is-flying',Boolean(fly));
+ const labels=fly?['上升','下降']:['跳跃','潜行'];
+ pad.forEach((button,index)=>{
+  if(button.getAttribute('aria-label')!==labels[index]){
+   button.setAttribute('aria-label',labels[index]);
+   button.title=labels[index]
+  }
+ })
 },350);
 initDeepLink().catch(e=>{console.warn('深链打开失败',e);goHome()});
