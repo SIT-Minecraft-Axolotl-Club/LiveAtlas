@@ -73,6 +73,20 @@ iframe.contentWindow.postMessage({ type: 'pixel-campus:enter', x: -30, z: -271 }
   hotbar 贴屏幕底部居中，左上小地图 + 坐标；竖屏/横屏都可单手操作，适配 safe-area 且无横向滚动。
 - 触屏动作键：`Space` 对应跳跃/上升，`C` 对应潜行/下降；桌面键盘 R 加速在触屏上不提供。
 
+## 模型数据不随仓库分发
+
+3D 体素模型、地标坐标和小地图属于保密数据，**不包含在本仓库里**（已在 `.gitignore` 中排除）：
+
+- `assets/world/`（体素分块、高度、远景、贴图集、光照等）
+- `assets/campus-map.webp`（带标注的校园总平面图）
+- `assets/landmarks.json`、`assets/visit-points.json`（地标与落点坐标）
+
+部署时请从私有部署目录（完整源）构建，例如：
+
+```bash
+node scripts/build-deploy.mjs --dist=dist --campus="<私有完整 campus 源目录>" --out=deploy/site
+```
+
 ## 本地运行
 
 - HTTP：任意静态服务器托管本目录即可（例如 `node preview/server.mjs`，见 LiveAtlas 仓库），入口 `index.html`。

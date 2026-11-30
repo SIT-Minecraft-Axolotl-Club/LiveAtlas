@@ -10,7 +10,7 @@ LiveAtlas 的侧栏、地标列表等 UI 保持可用；地图左下角控件与
 不含鞘翅竞速/烟花等小游戏玩法。
 
 - 地图站点：https://map.sitmc.club/ （Dynmap 后端，`standalone/` 与 `tiles/` 由服务器提供，本仓库只负责前端）
-- 实景视图：随地图前端一起部署，静态文件在 https://map.sitmc.club/campus/ （由本仓库的 `pixel-campus/` 构建/复制而来）
+- 实景视图：随地图前端一起部署，静态文件在 https://map.sitmc.club/campus/ （由私有完整 campus 源目录构建/复制而来；仓库里的 `pixel-campus/` 只含代码与文档，3D 模型和地标数据保密、不入库）
 - 功能默认关闭：没有在 `index.html` 配置 `realScene` 时，LiveAtlas 行为与上游完全一致。
 
 ## 目录
@@ -35,13 +35,13 @@ node .yarn/releases/yarn-4.0.2.cjs vue-tsc --noEmit
 node .yarn/releases/yarn-4.0.2.cjs vite build --out-dir dist
 
 # 2) 组装部署目录：dist + campus + 线上定制 index.html（自动替换新 hash 资源、注入 realScene 配置）
-node scripts/build-deploy.mjs --dist=dist --campus=pixel-campus --out=deploy/site
+node scripts/build-deploy.mjs --dist=dist --campus="<私有完整 campus 源目录>" --out=deploy/site
 ```
 
 `build-deploy.mjs` 会：
 
 1. 把 `dist/`（`live-atlas/assets/*` 新 hash 文件、favicons）复制到 `deploy/site/`；
-2. 把 `pixel-campus/`（排除 `offline.js`、`tools/`、`NOTES.md`）复制到 `deploy/site/campus/`；
+2. 把私有完整 campus 源目录（排除 `offline.js`、`tools/`、`NOTES.md`）复制到 `deploy/site/campus/`；
 3. 用 `deploy/index.template.html` 生成 `deploy/site/index.html`：
    - 指向本次构建的 `index-*.js` / `vendor-*.js` / `index-*.css`；
    - 同步 splash 版本号；

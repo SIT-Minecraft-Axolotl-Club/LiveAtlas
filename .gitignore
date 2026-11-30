@@ -37,3 +37,9 @@ pnpm-debug.log*
 /pixel-campus/offline.js
 /deploy/site-test/
 /deploy/map.sitmc.club/
+# 保密：3D 校园模型与地标数据只在私有部署目录中维护，不进入仓库
+/pixel-campus/assets/world/
+/pixel-campus/assets/campus-map.webp
+/pixel-campus/assets/landmarks.json
+/pixel-campus/assets/visit-points.json
+/campus-private/
