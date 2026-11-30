@@ -209,8 +209,8 @@ export default defineComponent({
 	.real-scene-return {
 		position: absolute;
 		z-index: 2;
-		top: var(--ui-element-spacing);
-		left: var(--ui-element-spacing);
+		top: 1rem;
+		left: 1rem;
 		display: inline-flex;
 		align-items: center;
 		min-height: 3.6rem;
@@ -228,11 +228,6 @@ export default defineComponent({
 		transition: background-color 0.2s ease-in, color 0.2s ease-in;
 		-webkit-tap-highlight-color: transparent;
 
-		&:before {
-			content: '←';
-			margin-right: 0.6rem;
-			font-size: 1.6rem;
-		}
 
 		&:hover, &:focus {
 			background-color: var(--background-hover);

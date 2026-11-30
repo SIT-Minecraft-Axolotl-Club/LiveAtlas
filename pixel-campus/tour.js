@@ -40,6 +40,14 @@ export async function buildTour({data,settings,progress,notify,sound,onArea,onEr
  const feet=new T.Vector3(),delta=new T.Vector3();
  let walking=true,grounded=false,crouching=false,vy=0,eyeHeight=1.62,stepDistance=0,stride=0,footfall=0,jumpHeld=false,flightAirborne=false;
  let arrival=0,dragStart=null,lastSpace=-1000;
+ // 跳跃/上升按钮：单击跳跃，600ms 内再次点击 = 起飞（切换自由飞行）。
+ let jumpTaps=0,jumpTapTimer=0;
+ function handleJumpTap(){
+  jumpTaps++;
+  clearTimeout(jumpTapTimer);
+  jumpTapTimer=setTimeout(()=>{jumpTaps=0},600);
+  if(jumpTaps>=2){jumpTaps=0;clearTimeout(jumpTapTimer);if(mode==='tour'&&intro<0&&walking)changeLocomotion()}
+ }
  const bodyOptions={...BODY};
  const FLY_BASE=18,FLY_SPRINT=45,FLY_LIFT=16,FLY_MIN_Y=-40,FLY_MAX_Y=320;
  function inputLabels(){
@@ -141,7 +149,7 @@ export async function buildTour({data,settings,progress,notify,sound,onArea,onEr
    pos.copy(feet);pos.y+=1.62;
   }
   previousYaw=NaN;inputLabels();drawUI();setCamera();wake();
-  if(!options.silent)notify(walking?'已切换步行':'已切换自由飞行')
+  
  }
  function changeLocomotion(){setFlying(walking)}
  async function teleport(p){
@@ -274,7 +282,18 @@ export async function buildTour({data,settings,progress,notify,sound,onArea,onEr
  function touchMove(e){wake();const b=joy.getBoundingClientRect();stickX=clamp((e.clientX-b.left-b.width/2)/(b.width*.26),-1,1);stickY=clamp((e.clientY-b.top-b.height/2)/(b.height*.26),-1,1);nub.style.transform='translate('+stickX*(b.width*.235)+'px,'+stickY*(b.height*.235)+'px)'}
  joy.addEventListener('pointerdown',e=>{stickTouch=e.pointerId;joy.setPointerCapture(e.pointerId);touchMove(e)});
  joy.addEventListener('pointermove',e=>{if(e.pointerId===stickTouch)touchMove(e)});joy.addEventListener('lostpointercapture',()=>{stickTouch=null;stickX=stickY=0;nub.style.transform=''});
- document.querySelectorAll('[data-key]').forEach(b=>{b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);keys.add(b.dataset.key);wake()};b.onlostpointercapture=()=>keys.delete(b.dataset.key)});
+ document.querySelectorAll('[data-key]').forEach(b=>{b.onpointerdown=e=>{try{b.setPointerCapture(e.pointerId)}catch{};
+  if(b.dataset.key==='Space')handleJumpTap();
+  pressKey(b.dataset.key,true);wake()};b.onlostpointercapture=()=>pressKey(b.dataset.key,false)});
  canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();stop();onError('图形设备暂时不可用，请刷新后重新进入。')});
- return {world,renderSettings,startTour,teleport,interact,pause,stop,changeCamera,changeLocomotion,setFlying,skip:()=>{if(intro>=0)endIntro()},get intro(){return intro>=0},get mode(){return mode},get flying(){return !walking},get position(){return pos},key:(code,down)=>{if(!paused){if(down&&code==='Space'&&!keys.has(code)&&mode==='tour'&&intro<0){const now=performance.now();if(now-lastSpace<280){changeLocomotion();lastSpace=-1000}else lastSpace=now}if(down)keys.add(code);else keys.delete(code);wake()}}}
+  function pressKey(code,down){
+  if(paused)return;
+  if(down&&code==='Space'&&!keys.has(code)&&mode==='tour'&&intro<0){
+   const now=performance.now();
+   if(now-lastSpace<400){if(walking)changeLocomotion();lastSpace=-1000}else lastSpace=now
+  }
+  if(down)keys.add(code);else keys.delete(code);
+  wake()
+ }
+ return {world,renderSettings,startTour,teleport,interact,pause,stop,changeCamera,changeLocomotion,setFlying,skip:()=>{if(intro>=0)endIntro()},get intro(){return intro>=0},get mode(){return mode},get flying(){return !walking},get position(){return pos},key:pressKey}
 }

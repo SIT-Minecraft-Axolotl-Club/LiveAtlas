@@ -1710,8 +1710,8 @@ body.embed .hotbar {
 @media (pointer: coarse) {
   #stick {
     position: absolute !important;
-    left: max(.8rem, env(safe-area-inset-left)) !important;
-    bottom: max(.8rem, env(safe-area-inset-bottom)) !important;
+    left: max(1rem, env(safe-area-inset-left)) !important;
+    bottom: max(1rem, env(safe-area-inset-bottom)) !important;
     width: 11.2rem !important;
     height: 11.2rem !important;
     display: grid !important;
@@ -1733,8 +1733,8 @@ body.embed .hotbar {
   }
   #touchkeys {
     position: absolute !important;
-    right: max(.9rem, env(safe-area-inset-right)) !important;
-    bottom: calc(max(.8rem, env(safe-area-inset-bottom)) + 7.4rem) !important;
+    right: max(1rem, env(safe-area-inset-right)) !important;
+    bottom: max(1rem, env(safe-area-inset-bottom)) !important;
     display: flex !important;
     flex-direction: column !important;
     align-items: flex-end !important;
@@ -1794,22 +1794,50 @@ body.embed .hotbar {
 }
 
 @media (pointer: coarse) and (orientation: portrait) {
-  /* 竖屏时 hotbar 略向右让位，避免与左下角摇杆重叠 */
+  /* 竖屏：hotbar 收窄成图标格，正好夹在左下摇杆与右下按钮之间，全部贴底对齐 */
   .hotbar {
-    left: calc(50% + 3.4rem) !important;
+    left: calc(50% + 2.2rem) !important;
+    bottom: max(1rem, env(safe-area-inset-bottom)) !important;
+    gap: .3rem !important;
+  }
+  .hotbar button {
+    width: 3.2rem !important;
+    height: 3.2rem !important;
+  }
+  .hotbar button img {
+    width: 1.9rem !important;
+    height: 1.9rem !important;
+  }
+  .hotbar button > span,
+  .hotbar button kbd {
+    display: none !important;
   }
 }
 
 @media (pointer: coarse) and (orientation: landscape) and (max-height: 560px) {
   #stick {
-    left: max(.8rem, env(safe-area-inset-left)) !important;
-    bottom: max(.6rem, env(safe-area-inset-bottom)) !important;
+    left: max(1rem, env(safe-area-inset-left)) !important;
+    bottom: max(1rem, env(safe-area-inset-bottom)) !important;
     width: 10rem !important;
     height: 10rem !important;
   }
   #stick b { width: 4.2rem !important; height: 4.2rem !important }
-  #touchkeys { bottom: calc(max(.6rem, env(safe-area-inset-bottom)) + 6.2rem) !important }
+  #touchkeys {
+    right: max(1rem, env(safe-area-inset-right)) !important;
+    bottom: max(1rem, env(safe-area-inset-bottom)) !important;
+  }
   #touchkeys button:nth-child(1) { width: 6.2rem !important; height: 6.2rem !important }
   #touchkeys button:nth-child(2) { width: 6.2rem !important; height: 6.2rem !important }
+  .hotbar { bottom: max(1rem, env(safe-area-inset-bottom)) !important }
 }
 
+
+/* 嵌入 LiveAtlas 时：迷你地图与宿主左上角「返回地图」按钮左对齐 */
+body.embed .mini {
+  left: max(1rem, env(safe-area-inset-left)) !important;
+}
+
+/* 嵌入 LiveAtlas 时：左上三件套（返回地图由宿主绘制 + 迷你地图 + 坐标）统一左边距 1rem，与左下摇杆对齐 */
+body.embed .hud-col {
+  left: 1rem !important;
+}

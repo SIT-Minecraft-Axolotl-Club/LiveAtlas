@@ -41,7 +41,7 @@
 </template>
 
 <script lang="ts">
-import {computed, ref, defineComponent} from "vue";
+import {computed, ref, defineComponent, onUnmounted, watch} from "vue";
 import {CRS, LatLng, LatLngBounds, PanOptions, ZoomPanOptions} from 'leaflet';
 import {LiveAtlasLocation, LiveAtlasPlayer, LiveAtlasMapViewTarget} from "@/index";
 import {useStore} from '@/store';
@@ -110,6 +110,12 @@ export default defineComponent({
 			scheduledView = ref<LiveAtlasMapViewTarget|null>(null),
 
 			mapTitle = computed(() => store.state.messages.mapTitle);
+
+		//The real scene view owns the viewport: hide the map sidebar/buttons while it is active
+		watch(realSceneActive, value => {
+			document.body.classList.toggle('real-scene-active', !!value);
+		}, {immediate: true});
+		onUnmounted(() => document.body.classList.remove('real-scene-active'));
 
 		return {
 			leaflet,

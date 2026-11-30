@@ -388,3 +388,7 @@ img {
  {
     display: none !important;
 }
+/* Hide the map sidebar chrome (top-right buttons + panels) while the real scene view owns the viewport */
+body.real-scene-active .sidebar {
+	display: none !important;
+}

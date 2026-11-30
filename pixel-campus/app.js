@@ -27,7 +27,10 @@ async function readAsset(name){
 async function getData(){if(data)return data;if(!dataLoading)dataLoading=Promise.all([readAsset('landmarks'),readAsset('visit-points')]).then(([landmarks,visits])=>data={...landmarks,visits}).catch(e=>{dataLoading=null;throw e});return dataLoading}
 function loading(txt,p){$('loader').hidden=false;$('loadingText').textContent=txt;document.querySelector('.load-track b').style.width=Math.round(p*100)+'%'}
 async function engine(){if(game)return game;
- if(!building)building=(async()=>{loading('正在载入奉贤校区',.05);try{game=await buildTour({data:await getData(),settings,progress:p=>loading('正在载入奉贤校区',p),notify,sound:t=>audio.play(t),onArea:p=>{if(!visited.has(p.id)){visited.add(p.id);save('sit.visited',[...visited])}},onError:m=>{goHome();notify(m)}});return game}finally{building=null;$('loader').hidden=true}})();return building
+ if(!building)building=(async()=>{loading('正在载入奉贤校区',.05);try{game=await buildTour({data:await getData(),settings,progress:p=>loading('正在载入奉贤校区',p),notify,sound:t=>audio.play(t),onArea:p=>{if(!visited.has(p.id)){visited.add(p.id);save('sit.visited',[...visited])}},onError:m=>{goHome();notify(m)}});
+ // 供宿主页面（LiveAtlas）或调试脚本查询实景状态
+ window.pixelCampus={get state(){return {mode:game?.mode||'',flying:Boolean(game?.flying),intro:Boolean(game?.intro),embedded}}};
+ return game}finally{building=null;$('loader').hidden=true}})();return building
 }
 function panel(id,title,code,html,wide=false){mapControls?.dispose();mapControls=null;if(deck.hidden)lastFocus=document.activeElement;panelID=id;deck.hidden=false;deck.classList.toggle('time-panel',id==='time');deck.firstElementChild.classList.toggle('wide',wide);$('panelTitle').textContent=title;$('panelCode').textContent=code;content.innerHTML=html;icons(content);game?.pause(true);
  document.querySelectorAll('.nav').forEach(b=>b.classList.toggle('active',b.dataset.action===id));deck.querySelector('[data-action="close"]').focus({preventScroll:true})}
@@ -43,7 +46,7 @@ async function startTour(point,fly=false){
  // 旋转只作为可选提示（#rotate），不再自动请求全屏 / 锁定横屏，避免在 LiveAtlas iframe 内强制改变宿主方向。
  const e=await engine();enter();
  const timer=setTimeout(()=>loading(point?'正在载入'+point.name:'正在载入附近方块',.7),220);
- try{await e.startTour(point,{fly});if(point)notify('已抵达 '+point.name+(fly?' · 自由飞行':''));else if(fly)notify('已进入自由飞行')}catch(error){goHome();throw error}finally{clearTimeout(timer);$('loader').hidden=true}
+ try{await e.startTour(point,{fly})}catch(error){goHome();throw error}finally{clearTimeout(timer);$('loader').hidden=true}
 }
 async function goToPlace(point=selected,fly=false){
  if(!point)return;
@@ -51,7 +54,7 @@ async function goToPlace(point=selected,fly=false){
  // 传送需要区块就绪，期间暂停渲染循环，避免相机位置与目标区块互相抢占流式加载。
  game.pause(true);
  const timer=setTimeout(()=>loading('正在载入'+point.name,.7),220);
- try{await game.teleport(point);if(fly)game.setFlying(true,{lift:18,silent:true});fromPause=false;hide();notify('已传送至 '+point.name)}finally{clearTimeout(timer);$('loader').hidden=true}
+ try{await game.teleport(point);if(fly)game.setFlying(true,{lift:18,silent:true});fromPause=false;hide()}finally{clearTimeout(timer);$('loader').hidden=true}
 }
 function pausePanel(){if(embedded||!game?.mode)return;fromPause=false;
  panel('pause','校园暂停','PAUSED','<button class="primary widebtn" data-action="close">继续游览</button><div class="row-buttons"><button class="secondary" data-action="settings">游戏设置</button><button class="secondary" data-action="help">操作指南</button><button class="secondary" data-action="home">返回大厅</button></div>')}
@@ -68,11 +71,11 @@ function settingsPanel(){
  const sliders=[['music','背景音乐',0,100,1,Math.round(settings.music*100),'%'],['sfx','音效音量',0,100,1,Math.round(settings.sfx*100),'%'],['distance','渲染视距',450,2400,50,settings.distance,' 格'],['sensitivity','转向灵敏度',50,170,5,Math.round(settings.sensitivity*100),'%']];
  panel('settings','游戏设置','SETTINGS',timeControls()+sliders.map(([id,n,min,max,step,v,s])=>'<label class="setting-row"><span>'+n+'</span><input type="range" aria-label="'+n+'" data-setting="'+id+'" min="'+min+'" max="'+max+'" step="'+step+'" value="'+v+'"><output>'+v+s+'</output></label>').join('')+
  '<label class="setting-row"><span>帧率上限</span><select id="fpsLimit">'+[30,60,120,0].map(n=>'<option value="'+n+'" '+(settings.fpsLimit===n?'selected':'')+'>'+(n?n+' FPS':'无上限')+'</option>').join('')+'</select></label>'+
- '<label class="setting-row"><span>画面精度</span><select id="quality">'+[['auto','自适应'],['high','高清'],['low','省电']].map(([v,n])=>'<option value="'+v+'" '+(settings.quality===v?'selected':'')+'>'+n+'</option>').join('')+'</select></label><label class="setting-row"><span>入场云降动画</span><input type="checkbox" id="introSetting" '+(settings.intro?'checked':'')+'></label>'+
+ '<label class="setting-row"><span>画面精度</span><select id="quality">'+[['auto','自适应'],['high','高清'],['low','省电']].map(([v,n])=>'<option value="'+v+'" '+(settings.quality===v?'selected':'')+'>'+n+'</option>').join('')+'</select></label>'+
  '<label class="setting-row"><span>显示性能数据</span><input type="checkbox" id="statsSetting" '+(settings.stats?'checked':'')+'></label><div class="row-buttons"><button class="secondary" data-action="full">切换全屏</button></div>')
 }
 function help(){const rows=[['移动 / 疾跑','W A S D','R'],['转向','鼠标 / 拖动','方向键'],['步行 / 自由飞行','F','双击空格'],['跳跃 / 上升','空格'],['潜行 / 下降','Shift','C'],['自由飞行加速','R'],['开关门','E','右键'],['校园地图 / 切换视角','M','V'],['暂停','Esc']];
- panel('help','操作指南','CAMPUS CONTROLS',rows.map(([label,...keys])=>'<div class="help-row"><span>'+label+'</span><div>'+keys.map(k=>'<kbd>'+k+'</kbd>').join(' ')+'</div></div>').join('')+'<p class="fine">点击画面可用鼠标环视，再点一下锁定指针。触屏使用左侧摇杆移动、拖动右侧画面转向，右下角「跳 / 蹲 / 速」按钮随模式变为「升 / 降 / 速」。自由飞行可穿墙，但会被校园边界和高度范围拉回。地图面板可以传送到任意地标。</p>')}
+ panel('help','操作指南','CAMPUS CONTROLS',rows.map(([label,...keys])=>'<div class="help-row"><span>'+label+'</span><div>'+keys.map(k=>'<kbd>'+k+'</kbd>').join(' ')+'</div></div>').join('')+'')}
 function mapTargets(place,index){
  const [x,y,width,height]=place.labelRect;
  const name=esc(place.name);
@@ -113,7 +116,7 @@ async function action(a){
 async function handle(fn){if(busy)return;busy=true;try{await fn()}catch(e){console.error(e);if(!embedded&&!game?.mode){$('lobby').hidden=false;$('game').hidden=true}notify('未能完成操作 · '+(e.message||'请重试'))}finally{busy=false;$('loader').hidden=true}}
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(!b.disabled){audio.start();if(b.dataset.action!=='mute')audio.play('click')}if(b.dataset.hour!==undefined){setHour(b.dataset.hour);return}if(b.dataset.place!==undefined){selectPlace(data.landmarks[+b.dataset.place]);if(b.closest('.landmark-list'))mapControls.center(selected.u,selected.v);return}if(b.dataset.action==='exitEmbed'){if(window.parent!==window)window.parent.postMessage({type:'pixel-campus:close'},'*');return}if(b.dataset.action)handle(()=>action(b.dataset.action))});
 content.addEventListener('input',e=>{const t=e.target;if(t.id==='search'){drawList();return}const k=t.dataset.setting;if(k==='time'){setHour(t.value);return}if(k){settings[k]=k==='distance'?+t.value:+t.value/100;t.nextElementSibling.value=t.value+(k==='distance'?' 格':'%');sync();if(k==='distance')game?.renderSettings()}});
-content.addEventListener('change',e=>{const t=e.target;if(t.id==='fpsLimit'){settings.fpsLimit=Number(t.value);sync()}if(t.id==='statsSetting'){settings.stats=t.checked;sync()}if(t.id==='quality'){settings.quality=t.value;sync()}if(t.id==='introSetting'){settings.intro=t.checked;sync()}});
+content.addEventListener('change',e=>{const t=e.target;if(t.id==='fpsLimit'){settings.fpsLimit=Number(t.value);sync()}if(t.id==='statsSetting'){settings.stats=t.checked;sync()}if(t.id==='quality'){settings.quality=t.value;sync()}});
 deck.addEventListener('click',e=>{if(e.target===deck)close()});
 const controlKeys=new Set(['KeyW','KeyA','KeyS','KeyD','KeyC','ShiftLeft','ShiftRight','KeyR','Space','ArrowLeft','ArrowRight','ArrowUp','ArrowDown']);
 document.addEventListener('keydown',e=>{if(busy)return;if(panelID){if(e.code==='KeyM'&&panelID==='map'&&e.target.tagName!=='INPUT'){e.preventDefault();close();return}if(e.code==='Escape'){e.preventDefault();close()}if(e.code==='Tab'){const tabs=[...deck.querySelectorAll('button:not(:disabled),input,select,[tabindex="0"]')].filter(b=>b.offsetParent);if(tabs.length&&((e.shiftKey&&document.activeElement===tabs[0])||(!e.shiftKey&&document.activeElement===tabs.at(-1)))){e.preventDefault();tabs[e.shiftKey?tabs.length-1:0].focus()}}return}

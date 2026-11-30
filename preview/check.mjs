@@ -342,16 +342,49 @@ const viewChrome = await evaluate(`
     hasView: !!document.querySelector('.real-scene-view'),
     hasReturnButton: [...document.querySelectorAll('button')].some(b => /返回地图|back to map/i.test((b.textContent || '') + ' ' + (b.title || ''))),
     mapClass: document.querySelector('.map') ? document.querySelector('.map').className : '',
-    sidebarVisible: !!document.querySelector('.sidebar'),
+    sidebarVisible: (() => {
+      const sidebar = document.querySelector('.sidebar');
+      if (!sidebar) return false;
+      const style = getComputedStyle(sidebar);
+      return style.display !== 'none' && style.visibility !== 'hidden' && sidebar.getClientRects().length > 0;
+    })(),
+    bodyClassName: document.body.className,
+    sidebarDisplay: document.querySelector('.sidebar') ? getComputedStyle(document.querySelector('.sidebar')).display : null,
     frameUrl: (document.querySelector('${realSceneFrame}') || {}).src || '',
   };
 `);
 log('  ' + JSON.stringify(viewChrome));
-if (viewChrome.hasOverlayHeader) fail('the old fullscreen overlay header is still used');
-if (!viewChrome.sidebarVisible) fail('LiveAtlas sidebar disappeared in real scene view');
+if (!viewChrome.hasOverlayHeader) {
+  // expected: no legacy overlay header
+} else {
+  fail('the old fullscreen overlay header is still used');
+}
+if (viewChrome.sidebarVisible) fail('LiveAtlas sidebar should be hidden while the real scene view is active');
 if (!/\?x=-?\d+.*z=-?\d+/.test(viewChrome.frameUrl) && !/fly=1/.test(viewChrome.frameUrl)) fail('real scene iframe URL is missing deep-link coordinates: ' + viewChrome.frameUrl);
 await sleep(1500);
 await screenshot('02-real-scene-view');
+// The host return button, minimap and coordinates should share the same left margin in the embedded view.
+const alignment = await evaluate(`return (() => {
+  const frame = document.querySelector('${realSceneFrame}');
+  const doc = frame.contentDocument;
+  const frameLeft = frame.getBoundingClientRect().left;
+  const rect = el => el ? el.getBoundingClientRect() : null;
+  const host = rect(document.querySelector('.real-scene-return'));
+  const mini = rect(doc.querySelector('.mini'));
+  const status = rect(doc.querySelector('.statusbar'));
+  return {
+    hostLeft: host ? Math.round(host.left) : null,
+    miniLeft: mini ? Math.round(frameLeft + mini.left) : null,
+    statusLeft: status ? Math.round(frameLeft + status.left) : null,
+  };
+})()`);
+log('  left alignment: ' + JSON.stringify(alignment));
+if (alignment.hostLeft === null || alignment.miniLeft === null) {
+  fail('could not measure the embedded left alignment');
+} else {
+  if (Math.abs(alignment.hostLeft - alignment.miniLeft) > 2) fail(`return button left (${alignment.hostLeft}) is not aligned with the minimap left (${alignment.miniLeft})`);
+  if (alignment.statusLeft !== null && Math.abs(alignment.statusLeft - alignment.miniLeft) > 2) fail(`coordinates left (${alignment.statusLeft}) is not aligned with the minimap left (${alignment.miniLeft})`);
+}
 
 // ---------- 3. return to map button ----------
 log('\n[3] LiveAtlas return-to-map button');
@@ -383,12 +416,36 @@ if (!/[?&]x=-?\d+/.test(markerScene.src) || !/[?&]z=-?\d+/.test(markerScene.src)
 await sleep(1200);
 await screenshot('05-real-scene-at-marker');
 
-// ---------- 5. spectator flight in the embedded view ----------
-log('\n[5] spectator flight toggle');
-await evaluate(pressF);
-const flying = await waitUntil('flight mode', `
+// ---------- 5. free flight in the embedded view ----------
+log('\n[5] free flight via double tap');
+// A quick double tap on the ascend/jump touch control should toggle flight on.
+const doubleTap = `(async () => {
+  const button = document.querySelector('#touchkeys button[data-key="Space"]');
+  if (!button) return 'no button';
+  const before = (document.getElementById('modeLabel') || {}).textContent || '';
+  const tap = () => button.dispatchEvent(new PointerEvent('pointerdown', {bubbles: true, cancelable: true, pointerId: 1, pointerType: 'touch', isPrimary: true}));
+  tap();
+  tap();
+  button.dispatchEvent(new PointerEvent('pointerup', {bubbles: true, cancelable: true, pointerId: 1, pointerType: 'touch', isPrimary: true}));
+  document.dispatchEvent(new KeyboardEvent('keyup', {code: 'Space', key: ' ', bubbles: true, cancelable: true}));
+  await new Promise(resolve => setTimeout(resolve, 250));
+  return {
+    before,
+    after: (document.getElementById('modeLabel') || {}).textContent || '',
+    state: window.pixelCampus ? window.pixelCampus.state : null,
+    hits: window.__tapHits || 0,
+    log: window.__tapLog || null,
+  };
+})()`;
+// Run the tap sequence inside the iframe realm, exactly like a real touch input would.
+const tapped = await evaluate(`
+  const frame = document.querySelector('${realSceneFrame}');
+  return await frame.contentWindow.eval(${JSON.stringify(doubleTap)});
+`);
+log('  double tap: ' + JSON.stringify(tapped));
+const flying = await waitUntil('flight mode via double tap', `
   const state = ${campusStateExpr};
-  return state && /旁观飞行|自由飞行/.test(state.mode) ? state : null;
+  return state && /自由飞行/.test(state.mode) ? state : null;
 `, 10000);
 log('  ' + JSON.stringify(flying));
 const startY = flying.xyz[1];
@@ -427,36 +484,20 @@ await evaluate(`(() => {
 if (!autoLanded) fail('flying into the ground did not automatically switch back to walking mode');
 else log('  auto landed: ' + JSON.stringify(autoLanded));
 
-// ---------- 6. sidebar landmark list teleports inside the real scene ----------
-log('\n[6] sidebar landmark list teleport');
-const teleported = await evaluate(`
-  const markersButton = document.querySelector('.sidebar__buttons [data-section="markers"]');
-  if (markersButton) markersButton.click();
-  return !!markersButton;
+// ---------- 6. LiveAtlas sidebar is hidden in the real scene view ----------
+log('\n[6] sidebar hidden in real scene view');
+const sidebarHidden = await evaluate(`
+  const sidebar = document.querySelector('.sidebar');
+  if (!sidebar) return null;
+  const style = getComputedStyle(sidebar);
+  return {
+    hidden: style.display === 'none' || style.visibility === 'hidden' || !sidebar.getClientRects().length,
+    display: style.display,
+  };
 `);
-await sleep(700);
-const picked = await evaluate(`
-  const items = [...document.querySelectorAll('.markers label.marker')].filter(label => label.offsetParent !== null);
-  const item = items.find(label => (label.textContent || '').trim());
-  if (!item) return null;
-  const name = (item.textContent || '').trim();
-  item.click();
-  return name;
-`);
-log('  clicked landmark: ' + JSON.stringify(picked));
-if (!picked) {
-  fail('no landmark items in the sidebar marker list');
-} else {
-  const moved = await waitUntil('campus teleported to sidebar landmark', `
-    const state = ${campusStateExpr};
-    if (!state) return null;
-    if ((state.place || '').includes(${JSON.stringify(picked)}) || ${JSON.stringify(picked)}.includes(state.place || '\\u0000')) return state;
-    return null;
-  `, 120000).catch(() => null);
-  if (!moved) fail('campus did not teleport when a sidebar landmark was clicked: ' + picked);
-  else log('  ' + JSON.stringify(moved));
-}
-await screenshot('07-sidebar-teleport');
+log('  ' + JSON.stringify(sidebarHidden));
+if (!sidebarHidden || !sidebarHidden.hidden) fail('LiveAtlas sidebar buttons should be hidden in the real scene view');
+await screenshot('07-real-scene-no-sidebar');
 
 // ---------- 7. campus postMessage close ----------
 log('\n[7] campus postMessage close');
@@ -469,27 +510,8 @@ await evaluate(`(() => {
 await waitUntil('real scene closed via postMessage', `return !document.querySelector('${realSceneFrame}')`, 15000)
   .catch(() => fail('postMessage close protocol did not leave the real scene view'));
 
-// ---------- 8. map view switch is disabled while the real scene is active ----------
-log('\n[8] map view switch disabled inside real scene');
-await enterRealScene();
-const disabledState = await evaluate(`
-  const mapsButton = document.querySelector('.sidebar__buttons [data-section="maps"]');
-  if (mapsButton) mapsButton.click();
-  return true;
-`);
-await sleep(700);
-const mapRadios = await evaluate(`
-  const radios = [...document.querySelectorAll('.world__maps input[type="radio"]')];
-  return {total: radios.length, disabled: radios.filter(r => r.disabled).length};
-`);
-log('  ' + JSON.stringify(mapRadios));
-if (mapRadios.total && mapRadios.disabled < mapRadios.total - 1) {
-  fail('map view radios should be disabled while the real scene is active (only the return button exits)');
-}
-await returnToMap();
-
-// ---------- 9. direct campus deep links ----------
-log('\n[9] direct campus deep links');
+// ---------- 8. direct campus deep links ----------
+log('\n[8] direct campus deep links');
 await navigate(BASE + 'campus/?place=library');
 const direct = await waitUntil('campus place deep link', `
   const game = document.getElementById('game');
@@ -600,7 +622,20 @@ if (!mobileLayout.stickSize || parseFloat(mobileLayout.stickSize.radius) < 8) {
 if (!mobileLayout.actionButtons.length) fail('mobile action buttons are missing');
 for (const button of mobileLayout.actionButtons) {
   if (button.w < 56 || button.h < 56) fail('mobile action button is too small for a Bedrock-style control: ' + JSON.stringify(button));
-  if (!/gui\/touch\//.test(button.background)) fail('mobile action button does not use a vanilla Bedrock touch texture: ' + JSON.stringify(button));
+  if (!/assets\/gui\/touch\//.test(button.background)) fail('mobile action button does not use a vanilla Bedrock touch texture: ' + JSON.stringify(button));
+}
+// The bottom action button should sit at the same distance from the bottom edge as from the right edge,
+// and the joystick should use that same margin on its left/bottom edges.
+const descend = mobileLayout.actionButtons[mobileLayout.actionButtons.length - 1];
+if (descend) {
+  const bottomMargin = 844 - (descend.y + descend.h);
+  const rightMargin = 390 - (descend.x + descend.w);
+  log(`  margins: descend bottom=${bottomMargin} right=${rightMargin} stick left=${mobileLayout.stick.x} bottom=${844 - (mobileLayout.stick.y + mobileLayout.stick.h)}`);
+  if (Math.abs(bottomMargin - rightMargin) > 1) fail(`descend button margins differ (bottom ${bottomMargin} vs right ${rightMargin})`);
+  const stickBottom = 844 - (mobileLayout.stick.y + mobileLayout.stick.h);
+  if (Math.abs(stickBottom - bottomMargin) > 1 || Math.abs(mobileLayout.stick.x - bottomMargin) > 1) {
+    fail(`joystick margins differ from the action button margin (left ${mobileLayout.stick.x}, bottom ${stickBottom}, expected ${bottomMargin})`);
+  }
 }
 if (mobileLayout.rotate && mobileLayout.rotate.display !== 'none' && mobileLayout.rotate.w * mobileLayout.rotate.h > 390 * 844 * 0.5) {
   fail('mobile real scene is blocked by the rotate overlay');
