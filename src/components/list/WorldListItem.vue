@@ -18,6 +18,7 @@
     <template v-if="singleMapWorlds">
       <input :id="`${name}-${maps[0].world.name}-${maps[0].name}`" type="radio" :name="name"
                  v-bind:value="[maps[0].world.name, maps[0].name]" v-model="currentMap"
+                 :disabled="realSceneActive"
                  :aria-labelledby="`${name}-${maps[0].world.name}-${maps[0].name}-label`">
       <label :id="`${name}-${maps[0].world.name}-${maps[0].name}-label`"
              :for="`${name}-${maps[0].world.name}-${maps[0].name}`">
@@ -31,6 +32,7 @@
           <template v-for="map in maps" :key="`${map.world.name}_${map.name}`">
             <input :id="`${name}-${map.world.name}-${map.name}`" type="radio" :name="name"
                    v-bind:value="[map.world.name,map.name]" v-model="currentMap"
+                   :disabled="realSceneActive"
                    :aria-labelledby="`${name}-${map.world.name}-${map.name}-label`">
             <label :id="`${name}-${map.world.name}-${map.name}-label`" class="map"
                    :for="`${name}-${map.world.name}-${map.name}`"
@@ -80,6 +82,7 @@ export default defineComponent({
 	setup(props) {
 		const store = useStore(),
       singleMapWorlds = computed(() => store.state.configuration.singleMapWorlds),
+			realSceneActive = computed(() => store.state.realSceneActive),
 			maps = computed(() => {
 				const maps: LiveAtlasMapDefinition[] = [];
 
@@ -103,6 +106,7 @@ export default defineComponent({
 		return {
 			currentMap,
       singleMapWorlds,
+			realSceneActive,
 			maps
 		}
 	}

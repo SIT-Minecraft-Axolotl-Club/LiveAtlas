@@ -26,3 +26,13 @@ pnpm-debug.log*
 !.yarn/releases
 .yarn/sdks
 !.yarn/versions
+# map.sitmc.club deployment build output + local preview artifacts
+/deploy/site/
+/deploy/*.zip
+/dist-base/
+/dist-test/
+/pixel-campus-test/
+/preview/cache/
+/preview/shots/
+/pixel-campus/offline.js
+/deploy/site-test/

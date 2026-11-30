@@ -186,6 +186,20 @@
                 clockControl: null
             },
 
+            // Optional "real scene" view mode, disabled by default.
+            // The viewer's static files must be deployed at `url` (relative to this index.html, e.g. ./campus/).
+            // When enabled, a sidebar button switches the map viewport to the viewer, and point marker
+            // popups get a button deep linking to the landmark's x/z coordinates. The only way back is
+            // the "returnLabel" button shown in the top left of the viewport.
+            // realScene: {
+            //     enabled: true,
+            //     url: './campus/',
+            //     label: '实景漫游',
+            //     controlLabel: '实景漫游',
+            //     markerLabel: '进入实景',
+            //     returnLabel: '返回地图'
+            // },
+
             // Config version. Do not modify.
             version: 1,
             components: {

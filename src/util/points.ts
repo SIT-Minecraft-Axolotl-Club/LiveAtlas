@@ -18,6 +18,8 @@ import {LeafletMouseEvent} from "leaflet";
 import {LiveAtlasPointMarker} from "@/index";
 import {GenericIcon} from "@/leaflet/icon/GenericIcon";
 import {GenericMarker} from "@/leaflet/marker/GenericMarker";
+import {enterRealScene, getRealSceneConfig} from "@/util/realScene";
+import '@/assets/icons/real_scene.svg';
 
 /**
  * Creates a {@link GenericMarker} with the given options
@@ -91,11 +93,34 @@ export const updatePointLayer = (marker: GenericMarker | undefined, options: Liv
  * @private
  */
 const createPopup = (options: LiveAtlasPointMarker) => {
-	const popup = document.createElement('span');
+	const popup = document.createElement('span'),
+		realSceneConfig = getRealSceneConfig();
 
 	if (options.popup) {
 		popup.classList.add('MarkerPopup');
 		popup.insertAdjacentHTML('afterbegin', options.popup);
+	}
+
+	if (realSceneConfig && options.location) {
+		const realSceneButton = document.createElement('button');
+
+		realSceneButton.type = 'button';
+		realSceneButton.className = 'real-scene-button';
+		realSceneButton.title = realSceneConfig.markerLabel;
+		realSceneButton.innerHTML = `
+		<svg class="svg-icon" aria-hidden="true">
+		  <use xlink:href="#icon--real_scene" />
+		</svg>`;
+		realSceneButton.appendChild(document.createTextNode(realSceneConfig.markerLabel));
+
+		realSceneButton.addEventListener('click', e => {
+			e.preventDefault();
+			e.stopPropagation();
+			enterRealScene(options.location, options.tooltip);
+		});
+
+		// Keep the entry point at the top of the popup: landmark descriptions can be long enough to scroll.
+		popup.prepend(realSceneButton);
 	}
 
 	return popup;

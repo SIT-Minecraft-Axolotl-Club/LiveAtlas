@@ -1,0 +1,1705 @@
+/* ==========================================================================
+   螈神：像素上应 · 奉贤校区
+   UI 风格对齐 LiveAtlas（map.sitmc.club）：深色底 / 1px 边框 / 圆角 .5rem /
+   2px 硬阴影 / 扁平 hover / sans 正文字体 / monospace 数字坐标。
+   ========================================================================== */
+
+@font-face {
+  font-family: Pixel;
+  src: url("assets/pixel.woff") format("woff");
+  font-display: swap;
+}
+
+:root {
+  color-scheme: dark;
+
+  /* LiveAtlas 设计令牌 */
+  --background-base: #222;
+  --background-dark: #121212;
+  --background-light: #363636;
+  --background-hover: #363636;
+  --background-active: #6d6d6d;
+  --background-selected: #BDBDBD;
+  --background-disabled: #555;
+  --outline-focus: #eee;
+  --border-radius: .5rem;
+  --border-color: #333;
+  --box-shadow: 2px 2px 0 #111;
+  --text-base: rgba(255, 255, 255, .7);
+  --text-emphasis: rgba(255, 255, 255, .87);
+  --text-subtle: rgba(255, 255, 255, .5);
+  --text-selected: #222;
+  --text-hover: var(--text-base);
+  --text-active: var(--text-base);
+  --text-disabled: var(--text-subtle);
+  --text-shadow: .1rem .1rem #000;
+
+  /* 站点补充令牌 */
+  --font-ui: "Noto Sans SC", "Source Han Sans SC", "PingFang SC", "Microsoft YaHei",
+    system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --font-mono: ui-monospace, "Cascadia Mono", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  --hud-bg: rgba(18, 18, 18, .86);
+  --hud-border: var(--border-color);
+  --mini-w: clamp(14.2rem, 15vw, 24rem);
+}
+
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+
+html {
+  font-size: 62.5%;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  background: var(--background-dark);
+}
+
+html, body {
+  margin: 0;
+  min-height: 100%;
+  overscroll-behavior: none;
+  background-color: var(--background-dark);
+}
+
+body {
+  font-family: var(--font-ui);
+  font-size: 1.6rem;
+  line-height: 1.5;
+  letter-spacing: .02rem;
+  color: var(--text-base);
+  text-shadow: var(--text-shadow);
+  overflow-x: hidden;
+}
+
+h1, h2, h3, h4, h5, h6, p { margin: 0 }
+h1, h2, h3, h4 { font-weight: 500; color: var(--text-emphasis) }
+img { max-width: 100% }
+
+button, input, select, textarea {
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+}
+
+button {
+  appearance: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button:disabled { cursor: not-allowed }
+a { color: var(--text-base) }
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+label:focus-within.filepick {
+  outline: .2rem solid var(--outline-focus) !important;
+  outline-offset: .2rem;
+}
+
+i { display: inline-grid; place-items: center; font-style: normal }
+i svg {
+  display: block;
+  width: 1.8rem;
+  height: 1.8rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+i[data-i="pause"] svg { fill: currentColor; stroke: none }
+
+img[src^="gui/"], .pixel { image-rendering: pixelated }
+
+/* LiveAtlas 式细滚动条 */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--background-light) transparent;
+}
+*:hover, *:focus-within { scrollbar-color: var(--background-hover) transparent }
+*::-webkit-scrollbar { width: .7rem; height: .7rem }
+*::-webkit-scrollbar-track { background: transparent }
+*::-webkit-scrollbar-thumb {
+  background-color: var(--background-light);
+  border: 2px solid #000;
+  border-radius: 2rem;
+}
+*::-webkit-scrollbar-button { display: none }
+
+/* ==========================================================================
+   通用控件（LiveAtlas %button / %panel）
+   ========================================================================== */
+
+.icon-btn, .textbtn, .primary, .secondary, .option, .route,
+.time-presets button, .menu-card, .menu-help, .time-button,
+#skip, #backToAtlas, .hotbar button, .scene-nav .square, #touchkeys button {
+  background-color: var(--background-base);
+  border: 1px solid var(--border-color);
+  border-radius: var(--border-radius);
+  box-shadow: var(--box-shadow);
+  color: var(--text-base);
+  font-family: var(--font-ui);
+  text-shadow: var(--text-shadow);
+  line-height: 1.3;
+  transition: background-color .18s ease-in, color .18s ease-in, border-color .18s ease-in;
+}
+
+:is(.icon-btn, .textbtn, .primary, .secondary, .option, .route,
+    .time-presets button, .menu-card, .menu-help, .time-button,
+    #skip, #backToAtlas, .hotbar button, .scene-nav .square, #touchkeys button):hover:not(:disabled) {
+  background-color: var(--background-hover);
+  color: var(--text-emphasis);
+}
+
+:is(.icon-btn, .textbtn, .primary, .secondary, .option, .route,
+    .time-presets button, .menu-card, .menu-help, .time-button,
+    #skip, #backToAtlas, .hotbar button, .scene-nav .square, #touchkeys button):active:not(:disabled) {
+  background-color: var(--background-active);
+  color: var(--text-emphasis);
+}
+
+:is(.menu-card, .time-button, #backToAtlas, .hotbar button)[aria-pressed="true"] {
+  background-color: var(--background-selected);
+  color: var(--text-selected);
+  text-shadow: none;
+}
+
+:is(.icon-btn, .textbtn, .primary, .secondary, .option, .route,
+    .time-presets button, .menu-card, .menu-help, .time-button,
+    #skip, #backToAtlas, .hotbar button, .scene-nav .square, #touchkeys button):disabled {
+  background-color: var(--background-disabled);
+  color: var(--text-disabled);
+}
+
+kbd {
+  display: inline-block;
+  padding: 0 .5rem;
+  margin: 0 .1rem;
+  background: var(--background-dark);
+  border: 1px solid var(--border-color);
+  border-radius: .3rem;
+  box-shadow: 0 1px 0 #000;
+  color: var(--text-emphasis);
+  font: 1.2rem/1.7 var(--font-mono);
+  text-shadow: none;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+input, select { font-family: var(--font-ui) }
+
+input[type=text], input[type=search], input:not([type]), select {
+  background-color: var(--background-light);
+  border: 1px solid var(--border-color);
+  border-radius: .3rem;
+  color: var(--text-base);
+  padding: .8rem 1rem;
+  font-size: 1.5rem;
+}
+input[type=text]:focus, input[type=search]:focus, input:not([type]):focus, select:focus {
+  color: var(--text-emphasis);
+  outline: .2rem solid var(--outline-focus);
+  outline-offset: .1rem;
+}
+select option { background: var(--background-base); color: var(--text-emphasis) }
+
+input[type=range] {
+  appearance: none;
+  height: 2.8rem;
+  background: transparent;
+  cursor: pointer;
+}
+input[type=range]::-webkit-slider-runnable-track {
+  height: .6rem;
+  border: 1px solid var(--border-color);
+  border-radius: 1rem;
+  background: var(--background-light);
+}
+input[type=range]::-webkit-slider-thumb {
+  appearance: none;
+  width: 1.8rem;
+  height: 1.8rem;
+  margin-top: -.7rem;
+  border: 1px solid #111;
+  border-radius: 50%;
+  background: var(--background-selected);
+  box-shadow: 1px 1px 0 #111;
+}
+input[type=range]::-moz-range-track {
+  height: .6rem;
+  border: 1px solid var(--border-color);
+  border-radius: 1rem;
+  background: var(--background-light);
+}
+input[type=range]::-moz-range-thumb {
+  width: 1.6rem;
+  height: 1.6rem;
+  border: 1px solid #111;
+  border-radius: 50%;
+  background: var(--background-selected);
+  box-shadow: 1px 1px 0 #111;
+}
+
+input[type=checkbox] {
+  appearance: none;
+  position: relative;
+  flex: none;
+  width: 2.4rem;
+  height: 2.4rem;
+  margin: 0;
+  border: 1px solid var(--border-color);
+  border-radius: .3rem;
+  background: var(--background-light);
+  cursor: pointer;
+}
+input[type=checkbox]:checked {
+  background: var(--background-selected);
+  border-color: var(--background-selected);
+}
+input[type=checkbox]:checked::after {
+  content: "";
+  position: absolute;
+  left: .75rem;
+  top: .35rem;
+  width: .6rem;
+  height: 1.2rem;
+  border: solid var(--text-selected);
+  border-width: 0 .3rem .3rem 0;
+  transform: rotate(45deg);
+}
+
+/* ==========================================================================
+   大厅
+   ========================================================================== */
+
+#lobby {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  min-height: 100dvh;
+  background: var(--background-dark);
+  overflow: hidden;
+}
+
+.scene-image, .panorama-shade { position: absolute; inset: 0 }
+.scene-image {
+  z-index: -2;
+  background: #16201f url("assets/lakeside.webp") center 49% / cover no-repeat;
+  filter: brightness(.7) saturate(.88);
+}
+.panorama-shade {
+  z-index: -1;
+  background:
+    linear-gradient(180deg, rgba(18, 18, 18, .94) 0%, rgba(18, 18, 18, .42) 30%, rgba(18, 18, 18, .52) 62%, rgba(18, 18, 18, .97) 100%),
+    radial-gradient(80% 62% at 50% 42%, rgba(18, 18, 18, 0) 0%, rgba(18, 18, 18, .58) 100%);
+}
+
+.mast, .lobby-foot {
+  display: flex;
+  align-items: center;
+  gap: 1.2rem;
+  margin-left: clamp(1.2rem, 3vw, 5.2rem);
+  margin-right: clamp(1.2rem, 3vw, 5.2rem);
+  padding: 1rem 1.4rem;
+  background: var(--hud-bg);
+  border: 1px solid var(--border-color);
+  border-radius: var(--border-radius);
+  box-shadow: var(--box-shadow);
+}
+.mast {
+  justify-content: space-between;
+  margin-top: max(1.2rem, env(safe-area-inset-top));
+}
+.lobby-foot {
+  padding: .8rem 1.4rem;
+  margin-bottom: max(1.2rem, env(safe-area-inset-bottom));
+  font-size: 1.4rem;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  min-width: 0;
+  padding: .2rem;
+  color: var(--text-emphasis);
+  text-align: left;
+  border-radius: .4rem;
+}
+.brand:hover { color: #fff }
+.brand img {
+  width: 4rem;
+  height: 4rem;
+  flex: none;
+  object-fit: contain;
+  image-rendering: auto;
+  filter: drop-shadow(1px 2px 2px rgba(0, 0, 0, .55));
+}
+.brand-copy { display: flex; flex-direction: column; min-width: 0; line-height: 1.25 }
+.brand-copy strong {
+  font-size: 1.6rem;
+  font-weight: 500;
+  letter-spacing: .03em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.brand-copy small {
+  font-size: 1.2rem;
+  color: var(--text-subtle);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.utilities { display: flex; gap: .6rem; flex: none }
+.icon-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 4.2rem;
+  height: 4.2rem;
+  flex: none;
+}
+.icon-btn svg { width: 1.8rem; height: 1.8rem }
+
+.lobby-main {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: clamp(2.4rem, 7vh, 8rem);
+  padding: clamp(1.2rem, 3vh, 4rem) clamp(1.2rem, 4vw, 4rem);
+}
+
+.title-lockup { text-align: center }
+.title-lockup h1 { line-height: 0; filter: drop-shadow(0 3px 10px rgba(0, 0, 0, .65)) }
+.title-lockup h1 img {
+  display: block;
+  width: min(62rem, 72vw);
+  height: auto;
+  margin: 0 auto;
+  image-rendering: pixelated;
+}
+.title-lockup p {
+  margin-top: 1.4rem;
+  font-size: clamp(1.4rem, 1.4vw, 1.9rem);
+  letter-spacing: .12em;
+  color: var(--text-emphasis);
+}
+
+.menu {
+  display: grid;
+  gap: .8rem;
+  width: min(44rem, 100%);
+}
+.menu-card {
+  display: flex;
+  align-items: center;
+  gap: 1.2rem;
+  width: 100%;
+  min-height: 6.4rem;
+  padding: .9rem 1.2rem;
+  text-align: left;
+}
+.menu-icon {
+  display: grid;
+  place-items: center;
+  width: 4.8rem;
+  height: 4.8rem;
+  flex: none;
+  background: var(--background-light);
+  border: 1px solid var(--border-color);
+  border-radius: .4rem;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, .45);
+}
+.menu-icon img {
+  width: 3.2rem;
+  height: 3.2rem;
+  object-fit: contain;
+  image-rendering: pixelated;
+  filter: drop-shadow(1px 2px 2px rgba(0, 0, 0, .5));
+}
+.menu-copy { display: flex; flex-direction: column; gap: .3rem; min-width: 0 }
+.menu-copy strong {
+  font-size: 2rem;
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: .02em;
+  color: var(--text-emphasis);
+}
+.menu-copy small {
+  font-size: 1.3rem;
+  line-height: 1.4;
+  color: var(--text-subtle);
+}
+.menu-arrow { margin-left: auto; flex: none; color: var(--text-subtle) }
+.menu-arrow svg { width: 1.8rem; height: 1.8rem }
+.menu-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: .8rem;
+}
+.menu-row .menu-card {
+  justify-content: center;
+  gap: .8rem;
+  min-height: 4.8rem;
+  font-size: 1.6rem;
+}
+.menu-row .menu-card i svg { width: 1.8rem; height: 1.8rem }
+.menu-card.nav.active {
+  background-color: var(--background-selected);
+  color: var(--text-selected);
+  text-shadow: none;
+}
+.menu-help {
+  justify-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: .6rem;
+  padding: .6rem 1.2rem;
+  font-size: 1.4rem;
+  color: var(--text-subtle);
+}
+.menu-help:focus-visible { outline-offset: .3rem }
+
+.foot-left { display: flex; align-items: center; gap: 1.2rem; min-width: 0 }
+.external-link {
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+  min-height: 3.2rem;
+  color: var(--text-base);
+  text-decoration: none;
+}
+.external-link:hover { color: var(--text-emphasis); text-decoration: underline }
+.external-link i svg { width: 1.4rem; height: 1.4rem }
+.foot-stats { padding-left: 1.2rem; border-left: 1px solid var(--border-color); color: var(--text-subtle) }
+.scene-nav {
+  display: flex;
+  align-items: center;
+  gap: .8rem;
+  margin-left: auto;
+  text-align: center;
+}
+.scene-nav .square {
+  display: grid;
+  place-items: center;
+  width: 3.4rem;
+  height: 3.4rem;
+  flex: none;
+}
+.scene-nav .square i svg { width: 1.5rem; height: 1.5rem }
+.scene-nav > span { min-width: 7.4rem }
+.scene-nav b {
+  display: block;
+  font-size: 1.4rem;
+  font-weight: 500;
+  line-height: 1.3;
+  color: var(--text-emphasis);
+}
+.scene-nav small {
+  display: block;
+  font: 1.1rem/1.5 var(--font-mono);
+  letter-spacing: .1em;
+  color: var(--text-subtle);
+}
+body.embed .external-link { display: none }
+
+/* ==========================================================================
+   游戏 HUD
+   ========================================================================== */
+
+#game, #loader, #backdrop { position: fixed; inset: 0 }
+
+#game {
+  overflow: hidden;
+  touch-action: none;
+  background: #9cbed5;
+  color: var(--text-emphasis);
+  text-shadow: var(--text-shadow);
+}
+#view { display: block; width: 100%; height: 100%; outline: none; cursor: grab }
+#view:focus, #view:focus-visible { outline: none !important }
+#view:active { cursor: grabbing }
+#mist, #danger { position: absolute; inset: 0; pointer-events: none; opacity: 0 }
+#mist { background: linear-gradient(#f6fdff, #eef5fa 55%, #dbe4e8) }
+#danger { box-shadow: inset 0 0 14vw rgba(213, 31, 36, .86); transition: opacity .18s }
+
+/* 左上角 HUD 列：普通模式下用 display:contents 让子元素各自绝对定位；
+   嵌入 LiveAtlas 视图（body.embed）时变成真正的纵向流式列，整体让位给宿主按钮。 */
+.hud-col { display: contents }
+
+.mini {
+  position: absolute;
+  top: max(1.2rem, env(safe-area-inset-top));
+  left: max(1.2rem, env(safe-area-inset-left));
+  z-index: 4;
+  display: block;
+  width: var(--mini-w);
+  padding: .5rem;
+  text-align: left;
+  background: var(--hud-bg);
+  border: 1px solid var(--hud-border);
+  border-radius: var(--border-radius);
+  box-shadow: var(--box-shadow);
+  color: var(--text-base);
+}
+.mini canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--border-color);
+  border-radius: .3rem;
+  background: var(--background-dark);
+  image-rendering: pixelated;
+}
+.mini > span {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  min-width: 0;
+  padding: .4rem .1rem 0;
+  font-size: 1.4rem;
+  text-shadow: none;
+  color: var(--text-emphasis);
+}
+.mini i { flex: none; color: var(--text-subtle) }
+.mini i svg { width: 1.5rem; height: 1.5rem }
+.mini b {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-weight: 400;
+}
+.mini kbd { margin-left: auto; padding: 0 .4rem; font-size: 1.1rem }
+
+#backToAtlas {
+  position: absolute;
+  top: calc(max(1.2rem, env(safe-area-inset-top)) + var(--mini-w) * .62 + 3rem);
+  left: max(1.2rem, env(safe-area-inset-left));
+  z-index: 5;
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  min-height: 3.6rem;
+  padding: 0 1.2rem;
+  font-size: 1.4rem;
+  background: rgba(18, 18, 18, .92);
+}
+
+.game-tools {
+  position: absolute;
+  top: max(1.2rem, env(safe-area-inset-top));
+  right: max(1.2rem, env(safe-area-inset-right));
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: .8rem;
+}
+.time-button {
+  display: flex;
+  align-items: center;
+  gap: .7rem;
+  height: 4.2rem;
+  padding: 0 1.2rem;
+  font-family: var(--font-mono);
+  font-size: 1.5rem;
+  color: var(--text-emphasis);
+}
+.time-button i svg { width: 1.8rem; height: 1.8rem }
+.game-tools .icon-btn { width: 4.2rem; height: 4.2rem }
+
+.statusbar {
+  position: absolute;
+  bottom: max(1.4rem, env(safe-area-inset-bottom));
+  left: max(1.4rem, env(safe-area-inset-left));
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: .2rem;
+  padding: .5rem 1rem;
+  background: rgba(18, 18, 18, .82);
+  border: 1px solid var(--hud-border);
+  border-radius: var(--border-radius);
+  box-shadow: var(--box-shadow);
+  pointer-events: none;
+  font-size: 1.4rem;
+  color: var(--text-emphasis);
+}
+#coordinates {
+  font-family: var(--font-mono);
+  font-size: 1.2rem;
+  letter-spacing: .04em;
+  color: var(--text-subtle);
+  white-space: nowrap;
+}
+#perfHud {
+  position: absolute;
+  top: 6.4rem;
+  right: max(1.4rem, env(safe-area-inset-right));
+  z-index: 3;
+  pointer-events: none;
+  padding: .4rem .8rem;
+  background: rgba(18, 18, 18, .75);
+  border: 1px solid var(--hud-border);
+  border-radius: .4rem;
+  font: 1.2rem/1.5 var(--font-mono);
+  color: var(--text-subtle);
+}
+
+#hintBar {
+  position: absolute;
+  bottom: 7.4rem;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: min(90vw, 72rem);
+  padding: .3rem 1rem;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-align: center;
+  font-size: 1.3rem;
+  color: var(--text-base);
+  background: rgba(18, 18, 18, .7);
+  border: 1px solid rgba(51, 51, 51, .7);
+  border-radius: .4rem;
+  pointer-events: none;
+}
+
+.hotbar {
+  position: absolute;
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .3rem;
+  max-width: calc(100vw - 2rem);
+  padding: .4rem;
+  background: rgba(18, 18, 18, .84);
+  border: 1px solid var(--hud-border);
+  border-radius: var(--border-radius);
+  box-shadow: var(--box-shadow);
+}
+.hotbar button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 4.4rem;
+  height: 4.4rem;
+  flex: none;
+  border: 1px solid transparent;
+  border-radius: .4rem;
+  box-shadow: none;
+  background-color: var(--background-base);
+  color: var(--text-base);
+}
+.hotbar button:hover:not(:disabled) {
+  border-color: var(--border-color);
+  background-color: var(--background-hover);
+}
+.hotbar button:active:not(:disabled) {
+  background-color: var(--background-active);
+  color: var(--text-selected);
+}
+.hotbar button[aria-pressed="true"] {
+  background-color: var(--background-selected);
+  border-color: var(--background-selected);
+  color: var(--text-selected);
+  text-shadow: none;
+}
+.hotbar button img {
+  width: 2.7rem;
+  height: 2.7rem;
+  object-fit: contain;
+  image-rendering: pixelated;
+  filter: drop-shadow(1px 2px 2px rgba(0, 0, 0, .5));
+  pointer-events: none;
+}
+.hotbar button:disabled img { opacity: .35 }
+.hotbar button :is(span, kbd) { pointer-events: none }
+.hotbar button kbd {
+  position: absolute;
+  right: .2rem;
+  bottom: .1rem;
+  padding: 0 .2rem;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--text-subtle);
+  font: bold 1rem/1.3 var(--font-mono);
+  text-shadow: 1px 1px 0 #000;
+}
+.hotbar button > span {
+  position: absolute;
+  bottom: calc(100% + .8rem);
+  left: 50%;
+  z-index: 2;
+  display: none;
+  transform: translateX(-50%);
+  padding: .3rem .8rem;
+  white-space: nowrap;
+  background: rgba(18, 18, 18, .96);
+  border: 1px solid var(--border-color);
+  border-radius: .4rem;
+  box-shadow: var(--box-shadow);
+  color: var(--text-emphasis);
+  font-size: 1.3rem;
+  text-shadow: var(--text-shadow);
+}
+.hotbar button:is(:hover, :focus-visible):not(:disabled) > span { display: block }
+.hotbar button::after { content: attr(data-short); display: none }
+#modeLabel { display: none !important }
+#hintBar { display: none !important }
+
+#area {
+  position: absolute;
+  top: 18%;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 92vw;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: clamp(2.4rem, 2.6vw, 3.8rem);
+  letter-spacing: .06em;
+  color: var(--text-emphasis);
+  text-shadow: .2rem .2rem .5rem rgba(0, 0, 0, .7);
+  pointer-events: none;
+  opacity: 0;
+}
+#area.arrived { animation: arrive 3.2s ease both }
+
+@keyframes arrive {
+  0% { opacity: 0 }
+  14%, 72% { opacity: 1 }
+  100% { opacity: 0 }
+}
+
+#cross {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 1.9rem;
+  height: 1.9rem;
+  transform: translate(-50%, -50%);
+  background: url("gui/crosshair.png") center / contain no-repeat;
+  image-rendering: pixelated;
+  mix-blend-mode: difference;
+  pointer-events: none;
+  opacity: .85;
+}
+
+#boundary {
+  display: none;
+  position: absolute;
+  top: 22%;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 90vw;
+  padding: .6rem 1.2rem;
+  background: rgba(119, 22, 22, .92);
+  border: 1px solid #cc0e0e;
+  border-radius: .4rem;
+  box-shadow: var(--box-shadow);
+  color: #ffd9d2;
+  font-size: 1.5rem;
+  text-align: center;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+#skip {
+  position: absolute;
+  bottom: 7.4rem;
+  right: max(1.4rem, env(safe-area-inset-right));
+  z-index: 5;
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  min-height: 3.6rem;
+  padding: 0 1.2rem;
+  font-size: 1.4rem;
+}
+
+#touch { display: none; position: absolute; inset: 0; z-index: 3; pointer-events: none }
+#stick, #touchkeys {
+  position: absolute;
+  bottom: max(1.4rem, env(safe-area-inset-bottom));
+  pointer-events: auto;
+}
+#stick {
+  left: max(1.4rem, env(safe-area-inset-left));
+  display: grid;
+  place-items: center;
+  width: 7.8rem;
+  height: 7.8rem;
+  border: 1px solid rgba(51, 51, 51, .9);
+  border-radius: 50%;
+  background: rgba(34, 34, 34, .55);
+  box-shadow: inset 0 0 0 .2rem rgba(0, 0, 0, .25), 2px 2px 0 #111;
+  touch-action: none;
+}
+#stick b {
+  width: 3.2rem;
+  height: 3.2rem;
+  border: 1px solid #111;
+  border-radius: 50%;
+  background: rgba(189, 189, 189, .85);
+  box-shadow: 1px 1px 0 #111;
+}
+#touchkeys {
+  right: max(1.4rem, env(safe-area-inset-right));
+  display: flex;
+  gap: .6rem;
+}
+#touchkeys button {
+  display: grid;
+  place-items: center;
+  width: 4.6rem;
+  height: 4.6rem;
+  font-size: 1.5rem;
+  color: var(--text-emphasis);
+  touch-action: none;
+}
+#touchkeys button::before { content: none }
+
+/* ==========================================================================
+   弹窗 / 面板（LiveAtlas modal）
+   ========================================================================== */
+
+#backdrop {
+  z-index: 15;
+  display: grid;
+  place-items: center;
+  padding: max(1.2rem, env(safe-area-inset-top)) max(1.2rem, env(safe-area-inset-right))
+    max(1.2rem, env(safe-area-inset-bottom)) max(1.2rem, env(safe-area-inset-left));
+  background: rgba(8, 9, 16, .72);
+}
+.panel {
+  display: flex;
+  flex-direction: column;
+  width: min(52rem, 100%);
+  max-height: min(91dvh, 100%);
+  min-height: 0;
+  overflow: hidden;
+  background: var(--background-base);
+  border: 1px solid var(--border-color);
+  border-radius: var(--border-radius);
+  box-shadow: var(--box-shadow);
+  color: var(--text-base);
+}
+.panel.wide { width: min(111rem, 100%) }
+.panel-heading {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.2rem;
+  padding: 1rem 1rem 1rem 1.6rem;
+  background: var(--background-dark);
+  border-bottom: 1px solid var(--border-color);
+}
+.panel-heading h2 { font-size: 2rem; line-height: 1.35; color: var(--text-emphasis) }
+#panelCode { display: none }
+.panel-heading .icon-btn { width: 3.6rem; height: 3.6rem; flex: none }
+#panelContent {
+  min-height: 0;
+  padding: 1.6rem;
+  overflow: auto;
+  overscroll-behavior: contain;
+  font-size: 1.5rem;
+  color: var(--text-base);
+}
+
+.primary, .secondary, .textbtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 4rem;
+  padding: 0 1.4rem;
+  font-size: 1.5rem;
+  text-align: center;
+}
+.textbtn { min-height: 3.6rem; padding: 0 1rem; font-size: 1.4rem; background-color: rgba(18, 18, 18, .86) }
+.primary {
+  background-color: var(--background-selected);
+  border-color: var(--background-selected);
+  color: var(--text-selected);
+  font-weight: 500;
+  text-shadow: none;
+}
+.primary:hover:not(:disabled) { background-color: #d4d4d4; color: var(--text-selected) }
+.primary:active:not(:disabled) { background-color: #a9a9a9; color: var(--text-selected) }
+.widebtn { width: 100%; margin-top: 1rem }
+.row-buttons { display: flex; flex-wrap: wrap; gap: .8rem; margin-top: 1.2rem }
+.row-buttons > * { flex: 1 1 auto }
+.option { display: inline-flex; align-items: center; min-height: 4rem; padding: 0 1.2rem; font-size: 1.5rem }
+
+.dialog-msg { margin-bottom: 1rem; line-height: 1.7; color: var(--text-base) }
+.fine { margin-top: 1rem; line-height: 1.7; font-size: 1.3rem; color: var(--text-subtle) }
+.audio-source { margin-top: 1.6rem; font-weight: 500; color: var(--text-emphasis) }
+
+.setting-row, .statrow, .help-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.2rem;
+  min-height: 4.8rem;
+  padding: .8rem .2rem;
+  border-bottom: 1px solid #2b2b2b;
+}
+.setting-row:last-child, .statrow:last-child, .help-row:last-child { border-bottom: 0 }
+.setting-row span:first-child { flex: 1 1 auto; min-width: 0 }
+.statrow b, .setting-row output {
+  flex: none;
+  min-width: 6ch;
+  color: var(--text-emphasis);
+  font-family: var(--font-mono);
+  font-size: 1.4rem;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.setting-row input[type=range] { flex: 0 1 42%; width: auto; min-width: 8rem }
+.setting-row input[type=checkbox] { margin-left: auto }
+.setting-row select { min-height: 3.6rem; padding: 0 .8rem; font-size: 1.4rem; cursor: pointer }
+.setting-row option { background: var(--background-base); color: var(--text-emphasis) }
+.help-row { gap: 1.6rem }
+.help-row > span { flex: 1 1 auto; min-width: 0 }
+.help-row > div { flex: none; text-align: right; white-space: nowrap }
+.help-row kbd { margin: 0 .1rem; white-space: nowrap }
+
+.time-presets { display: flex; flex-wrap: wrap; gap: .8rem; margin: 1.2rem 0 .4rem }
+.time-presets button { flex: 1 1 auto; min-height: 3.6rem; padding: 0 1rem; font-size: 1.4rem }
+
+.filepick {
+  position: relative;
+  display: block;
+  max-width: 64%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 1.3rem;
+  cursor: pointer;
+}
+.filepick input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer }
+
+.route {
+  display: flex;
+  align-items: center;
+  gap: 1.2rem;
+  width: 100%;
+  margin: .5rem 0;
+  padding: .6rem .8rem;
+  text-align: left;
+}
+.route-index {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 3.2rem;
+  height: 3.2rem;
+  background: var(--background-light);
+  border: 1px solid var(--border-color);
+  border-radius: .3rem;
+  color: var(--text-emphasis);
+  font-family: var(--font-mono);
+  font-size: 1.4rem;
+}
+.route strong, .route small { display: block; font-weight: 400 }
+.route strong { margin-bottom: .3rem; font-size: 1.7rem; color: var(--text-emphasis) }
+.route small { font-size: 1.3rem; line-height: 1.35; color: var(--text-subtle) }
+.route > i { margin-left: auto }
+
+/* 校园地图面板 */
+.map-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.75fr) minmax(23rem, 1fr);
+  gap: 1.6rem;
+  align-items: start;
+}
+.map-stage {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  background: var(--background-dark);
+  border: 1px solid var(--border-color);
+  border-radius: .4rem;
+  line-height: 0;
+}
+.map-stage > img {
+  width: 100%;
+  height: auto;
+  image-rendering: auto;
+  pointer-events: none;
+  -webkit-user-drag: none;
+  user-select: none;
+}
+.map-zoom { display: flex; align-items: center; gap: .8rem; margin: 0 0 1.2rem; font-size: 1.4rem; color: var(--text-subtle) }
+.map-zoom input { flex: 1; min-width: 6rem }
+.map-zoom output { min-width: 5ch; font-family: var(--font-mono); color: var(--text-emphasis) }
+.map-search {
+  width: 100%;
+  margin-bottom: 1rem;
+  padding: .8rem 1rem;
+  background: var(--background-light);
+  border: 1px solid var(--border-color);
+  border-radius: .3rem;
+  color: var(--text-emphasis);
+  font-size: 1.5rem;
+}
+.marker, .playerdot {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 1.1rem;
+  height: 1.1rem;
+  border: 1px solid var(--background-dark);
+  border-radius: .2rem;
+  background: var(--text-emphasis);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, .35);
+}
+.marker::after { content: ""; position: absolute; inset: -.6rem }
+.marker:is(.selected, :hover, :focus-visible) {
+  z-index: 3;
+  background: var(--background-selected);
+  outline: .2rem solid var(--outline-focus);
+  outline-offset: .1rem;
+}
+.playerdot {
+  width: 1.2rem;
+  height: 1.2rem;
+  border-color: #3b2040;
+  border-radius: 50%;
+  background: #e07bb5;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, .85);
+  pointer-events: none;
+}
+.landmark-list {
+  max-height: 13rem;
+  margin: .8rem 0 1.2rem;
+  padding: .4rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--background-dark);
+  border: 1px solid var(--border-color);
+  border-radius: .4rem;
+}
+.landmark-list button {
+  padding: .5rem .8rem;
+  margin: .2rem;
+  border: 1px solid transparent;
+  border-radius: .3rem;
+  background: transparent;
+  color: var(--text-base);
+  font-size: 1.3rem;
+  transition: background-color .15s ease-in, color .15s ease-in;
+}
+.landmark-list button:is(:hover, :focus-visible) {
+  background: var(--background-hover);
+  border-color: var(--border-color);
+  color: var(--text-emphasis);
+}
+.landmark-list button.selected {
+  background: var(--background-selected);
+  color: var(--text-selected);
+  font-weight: 500;
+  text-shadow: none;
+}
+.map-details { min-width: 0 }
+.map-details h3 { margin-bottom: .4rem; font-size: 2rem; line-height: 1.4; color: var(--text-emphasis) }
+.map-details small {
+  display: block;
+  margin: .2rem 0 .8rem;
+  font: 1.2rem/1.5 var(--font-mono);
+  color: var(--text-subtle);
+}
+.map-details p { margin-bottom: .6rem; font-size: 1.4rem; line-height: 1.65 }
+.map-details .row-buttons { margin-top: .8rem }
+
+/* 大地图（wide）布局 */
+#backdrop:has(.panel.wide) { padding: 1.2rem }
+.panel.wide { height: min(97dvh, 100%); max-height: 97dvh }
+.panel.wide #panelContent { flex: 1; overflow: hidden }
+.panel.wide .map-layout {
+  height: 100%;
+  grid-template-columns: minmax(0, 1fr) clamp(19rem, 21vw, 34rem);
+  align-items: stretch;
+}
+.atlas-viewport {
+  position: relative;
+  min-height: 30rem;
+  overflow: hidden;
+  background: #1b201c;
+  border-radius: .3rem;
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+}
+.atlas-viewport:active { cursor: grabbing }
+.atlas-viewport .map-stage {
+  position: absolute;
+  top: 0;
+  left: 0;
+  max-width: none;
+  border: 0;
+  border-radius: 0;
+}
+.atlas-viewport .map-stage > img {
+  width: 100%;
+  height: 100%;
+  user-select: none;
+  pointer-events: none;
+}
+.atlas-viewport .marker { width: 1.3rem; height: 1.3rem }
+.atlas-side { min-height: 0; overflow: auto; padding-right: .4rem }
+.atlas-side .landmark-list { max-height: 34dvh }
+.map-stage .map-label-hit {
+  position: absolute;
+  z-index: 1;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  cursor: pointer;
+}
+.map-stage .map-label-hit:hover {
+  background: rgba(189, 189, 189, .16);
+  outline: 1px solid rgba(189, 189, 189, .45);
+}
+.map-stage .marker { z-index: 2 }
+.map-stage img { pointer-events: none; -webkit-user-drag: none; user-select: none }
+
+/* ==========================================================================
+   Loader / Toast / 横屏提示
+   ========================================================================== */
+
+#loader {
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.6rem;
+  padding: 2.4rem;
+  background:
+    radial-gradient(60% 60% at 50% 42%, rgba(54, 54, 54, .55), rgba(18, 18, 18, .97)),
+    var(--background-dark);
+  text-align: center;
+}
+#loader img {
+  width: 5.6rem;
+  height: 5.6rem;
+  object-fit: contain;
+  filter: drop-shadow(0 0 1.2rem rgba(189, 189, 189, .2));
+}
+#loader strong { font-size: 1.8rem; font-weight: 500; letter-spacing: .04em; color: var(--text-emphasis) }
+.load-track {
+  width: min(22rem, 72vw);
+  height: .7rem;
+  overflow: hidden;
+  background: var(--background-light);
+  border: 1px solid var(--border-color);
+  border-radius: 1rem;
+}
+.load-track b {
+  display: block;
+  width: 0;
+  height: 100%;
+  background: var(--background-selected);
+  transition: width .2s ease;
+}
+
+#toast {
+  position: fixed;
+  z-index: 45;
+  bottom: 8.4rem;
+  left: 50%;
+  max-width: min(56rem, 90vw);
+  padding: .7rem 1.4rem;
+  transform: translateX(-50%);
+  background: rgba(18, 18, 18, .94);
+  border: 1px solid var(--border-color);
+  border-radius: var(--border-radius);
+  box-shadow: var(--box-shadow);
+  color: var(--text-emphasis);
+  font-size: 1.5rem;
+  text-align: center;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .18s ease;
+}
+#toast.on { opacity: 1 }
+
+#rotate {
+  position: fixed;
+  top: calc(max(1.2rem, env(safe-area-inset-top)) + 12.8rem);
+  left: 50%;
+  z-index: 25;
+  display: none;
+  align-items: center;
+  gap: 1rem;
+  max-width: calc(100vw - 2.4rem);
+  padding: .7rem 1rem .7rem 1.2rem;
+  transform: translateX(-50%);
+  background: rgba(18, 18, 18, .94);
+  border: 1px solid var(--border-color);
+  border-radius: var(--border-radius);
+  box-shadow: var(--box-shadow);
+  text-align: left;
+  pointer-events: none;
+}
+#rotate > i svg { width: 2.4rem; height: 2.4rem; color: var(--text-emphasis) }
+#rotate h2 { font-size: 1.4rem; font-weight: 500; line-height: 1.35; color: var(--text-emphasis) }
+#rotate p { margin-top: .1rem; font-size: 1.1rem; line-height: 1.35; color: var(--text-subtle) }
+#rotate .textbtn { flex: none; min-height: 3.2rem; padding: 0 1rem; font-size: 1.3rem; white-space: nowrap; pointer-events: auto }
+/* 不强制旋转：旋转提示默认不出现、永不遮挡画面。竖屏可完整游玩（#rotate 始终 display:none）。 */
+body.embed #rotate { display: none !important }
+
+/* ==========================================================================
+   触屏 / 移动端
+   ========================================================================== */
+
+@media (pointer: coarse) {
+  #touch { display: block; z-index: 4 }
+  #hintBar { display: none !important }
+  .hotbar button > span { display: none !important }
+  .hotbar button kbd { display: none }
+
+  /* 左上角：小地图 + 坐标紧凑纵向排列（基岩版 HUD 布局） */
+  .hud-col {
+    display: flex;
+    position: absolute;
+    top: max(1rem, env(safe-area-inset-top));
+    left: max(1rem, env(safe-area-inset-left));
+    z-index: 6;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: .6rem;
+    max-width: calc(100vw - 2rem);
+  }
+  .mini { position: static; width: 15rem }
+  .mini > span { font-size: 1.2rem }
+  .mini kbd { display: none }
+  .statusbar {
+    position: static;
+    align-items: flex-start;
+    gap: 0;
+    padding: .3rem .8rem;
+    background: rgba(18, 18, 18, .68);
+    box-shadow: none;
+    font-size: 1.2rem;
+  }
+  #coordinates { font-size: 1.05rem }
+
+  /* 右下角：圆形动作按钮簇（跳跃/上升、潜行/下降、疾跑/加速） */
+  /* Bedrock 风格摇杆：圆形半透明底盘 + 白色圆形帽，松手归位有过渡动画 */
+  #stick {
+    left: max(1.6rem, env(safe-area-inset-left));
+    bottom: max(1.6rem, env(safe-area-inset-bottom));
+    width: 11.2rem;
+    height: 11.2rem;
+    border: 2px solid rgba(255, 255, 255, .45);
+    border-radius: 50%;
+    background: rgba(18, 18, 18, .42);
+    box-shadow: inset 0 0 0 .2rem rgba(0, 0, 0, .22), 0 0 1.6rem rgba(0, 0, 0, .35);
+    touch-action: none;
+  }
+  #stick b {
+    width: 4.2rem;
+    height: 4.2rem;
+    border: 2px solid rgba(255, 255, 255, .9);
+    border-radius: 50%;
+    background: rgba(255, 255, 255, .82);
+    box-shadow: 0 .2rem .6rem rgba(0, 0, 0, .35);
+    transition: transform .12s ease-out;
+  }
+
+  /* Bedrock 风格动作簇：两颗大号圆形半透明按钮，跳跃/上升在右下、潜行/下降在左上成斜向 */
+  #touchkeys {
+    display: grid;
+    grid-template-columns: auto auto;
+    grid-template-rows: auto auto;
+    align-items: end;
+    justify-items: end;
+    gap: .8rem;
+  }
+  #touchkeys button {
+    display: grid;
+    place-items: center;
+    border: 1px solid rgba(255, 255, 255, .5);
+    border-radius: 50%;
+    background: rgba(18, 18, 18, .5);
+    box-shadow: 0 .2rem .8rem rgba(0, 0, 0, .35);
+    color: rgba(255, 255, 255, .92);
+    font-weight: 500;
+    line-height: 1;
+    text-shadow: .1rem .1rem rgba(0, 0, 0, .55);
+    transition: transform .08s ease-out, background-color .12s ease-in;
+    touch-action: none;
+  }
+  #touchkeys button:active { background: rgba(255, 255, 255, .2); transform: scale(.94) }
+  #touchkeys button:nth-child(1) { grid-area: 2 / 2; width: 7.2rem; height: 7.2rem; font-size: 2rem }
+  #touchkeys button:nth-child(2) { grid-area: 1 / 1; width: 6.4rem; height: 6.4rem; font-size: 1.8rem }
+
+  /* hotbar 固定在屏幕最底部居中（z-index 低于触控按钮，但不与它们重叠） */
+  .hotbar {
+    left: 50%;
+    right: auto;
+    bottom: max(.8rem, env(safe-area-inset-bottom));
+    width: fit-content;
+    max-width: calc(100vw - 1.6rem);
+    transform: translateX(-50%);
+    justify-content: center;
+    z-index: 3;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+  }
+  .hotbar::-webkit-scrollbar { display: none }
+
+  #skip {
+    top: calc(max(1.2rem, env(safe-area-inset-top)) + 1.4rem);
+    right: auto;
+    bottom: auto;
+    left: 50%;
+    transform: translateX(-50%);
+    min-height: 3.2rem;
+    font-size: 1.2rem;
+    padding: 0 1rem;
+  }
+  #skip kbd { display: none }
+  #toast { bottom: calc(max(1.2rem, env(safe-area-inset-bottom)) + 22rem) }
+}
+
+/* 竖屏手机（基岩版式）：左摇杆、右动作簇、hotbar 位于动作簇上方居中 */
+@media (pointer: coarse) and (orientation: portrait) {
+  #stick {
+    left: max(1.6rem, env(safe-area-inset-left));
+    bottom: calc(max(.8rem, env(safe-area-inset-bottom)) + 7.4rem);
+  }
+  #touchkeys {
+    right: max(1.6rem, env(safe-area-inset-right));
+    bottom: calc(max(.8rem, env(safe-area-inset-bottom)) + 7.4rem);
+  }
+
+  .hotbar { gap: .4rem }
+  .hotbar button {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: .2rem;
+    width: 4.2rem;
+    height: 5.4rem;
+  }
+  .hotbar button img { width: 2.4rem; height: 2.4rem }
+  .hotbar button::after {
+    display: block;
+    content: attr(data-short);
+    font-size: 1.05rem;
+    line-height: 1.1;
+    letter-spacing: .02em;
+    color: var(--text-subtle);
+    text-shadow: none;
+  }
+  .hotbar button:is(:hover, :active)[aria-pressed="true"]::after,
+  .hotbar button[aria-pressed="true"]::after { color: var(--text-selected) }
+
+  .mini { width: 15rem }
+  .mini > span { font-size: 1.3rem }
+  .mini kbd { display: none }
+  #toast { bottom: calc(max(1.4rem, env(safe-area-inset-bottom)) + 23.6rem) }
+}
+
+/* 横屏手机 / 低高度：所有 HUD 压缩到单行，hotbar 位于摇杆与按键之间 */
+@media (orientation: landscape) and (max-height: 560px) {
+  /* 横屏低高度（基岩版式）：左摇杆、右动作簇、hotbar 位于动作簇上方居中 */
+  .mini { width: 11.5rem; padding: .4rem }
+  .mini > span { padding-top: .3rem; font-size: 1.1rem }
+  .mini i svg { width: 1.2rem; height: 1.2rem }
+  .mini kbd { display: none }
+  #backToAtlas { min-height: 3.2rem; padding: 0 .9rem; font-size: 1.2rem }
+
+  .hud-col { top: max(.8rem, env(safe-area-inset-top)); left: max(.8rem, env(safe-area-inset-left)); gap: .4rem }
+  .statusbar { padding: .3rem .7rem; font-size: 1.1rem }
+
+  .game-tools {
+    top: max(.8rem, env(safe-area-inset-top));
+    right: max(.8rem, env(safe-area-inset-right));
+    gap: .6rem;
+  }
+  .time-button { height: 3.6rem; padding: 0 .9rem; font-size: 1.3rem }
+  .time-button i svg { width: 1.6rem; height: 1.6rem }
+  .game-tools .icon-btn { width: 3.6rem; height: 3.6rem }
+
+  #stick {
+    left: max(1.6rem, env(safe-area-inset-left));
+    bottom: max(1.6rem, env(safe-area-inset-bottom));
+    width: 10.4rem;
+    height: 10.4rem;
+  }
+  #stick b { width: 4rem; height: 4rem }
+  #touchkeys {
+    right: max(1.6rem, env(safe-area-inset-right));
+    bottom: max(1.6rem, env(safe-area-inset-bottom));
+    gap: .6rem;
+  }
+  #touchkeys button:nth-child(1) { width: 6.8rem; height: 6.8rem; font-size: 1.9rem }
+  #touchkeys button:nth-child(2) { width: 6rem; height: 6rem; font-size: 1.7rem }
+
+  .hotbar {
+    left: 50%;
+    right: auto;
+    bottom: max(.8rem, env(safe-area-inset-bottom));
+    width: fit-content;
+    max-width: calc(100vw - 2rem);
+    transform: translateX(-50%);
+    justify-content: center;
+    gap: .3rem;
+    padding: .3rem;
+    z-index: 3;
+    overflow: hidden;
+  }
+  .hotbar button { width: 4.2rem; height: 4.2rem }
+  .hotbar button img { width: 2.5rem; height: 2.5rem }
+  .hotbar button::after { display: none }
+
+  #area { top: 14%; font-size: 2.4rem }
+  #perfHud {
+    top: auto;
+    right: max(1rem, env(safe-area-inset-right));
+    bottom: calc(max(1rem, env(safe-area-inset-bottom)) + 19rem);
+    left: auto;
+    font-size: 1rem;
+  }
+  #skip {
+    top: max(.8rem, env(safe-area-inset-top));
+    left: 50%;
+    transform: translateX(-50%);
+    min-height: 3.2rem;
+    padding: 0 1rem;
+    font-size: 1.2rem;
+  }
+  #toast { bottom: calc(max(1rem, env(safe-area-inset-bottom)) + 19.8rem) }
+
+  /* 大厅在低高度横屏下压缩布局 */
+  .mast {
+    margin: max(.8rem, env(safe-area-inset-top)) clamp(1rem, 3vw, 2.4rem) 0;
+    padding: .6rem 1rem;
+  }
+  .brand img { width: 3rem; height: 3rem }
+  .brand-copy strong { font-size: 1.4rem }
+  .brand-copy small { display: none }
+  .utilities .icon-btn { width: 3.6rem; height: 3.6rem }
+  .lobby-main { gap: 1.2rem; padding: .8rem 1.6rem 1.2rem }
+  .title-lockup h1 img { width: min(44vw, 36rem) }
+  .title-lockup p { margin-top: .6rem; font-size: 1.3rem }
+  .menu { width: min(36rem, 64vw); gap: .6rem }
+  .menu-card { min-height: 5rem; padding: .6rem 1rem }
+  .menu-icon { width: 3.6rem; height: 3.6rem }
+  .menu-icon img { width: 2.6rem; height: 2.6rem }
+  .menu-copy strong { font-size: 1.7rem }
+  .menu-copy small { font-size: 1.1rem }
+  .menu-row .menu-card { min-height: 3.8rem; font-size: 1.4rem }
+  .menu-help { padding: .4rem 1rem; font-size: 1.2rem }
+  .lobby-foot {
+    margin-bottom: max(.8rem, env(safe-area-inset-bottom));
+    padding: .5rem 1rem;
+    font-size: 1.2rem;
+  }
+  .scene-nav .square { width: 3rem; height: 3rem }
+  .scene-nav > span { min-width: 6.4rem }
+  .scene-nav b { font-size: 1.2rem }
+  .scene-nav small { font-size: 1rem }
+  .foot-stats { display: none }
+}
+
+/* 小屏竖屏（≤760px） */
+@media (max-width: 760px) {
+  .mast {
+    margin: max(1rem, env(safe-area-inset-top)) 1rem 0;
+    padding: .8rem 1rem;
+  }
+  .brand img { width: 3.4rem; height: 3.4rem }
+  .brand-copy strong { font-size: 1.4rem }
+  .brand-copy small { font-size: 1.1rem }
+  .utilities .icon-btn { width: 4rem; height: 4rem }
+
+  .lobby-main { gap: clamp(2rem, 5vh, 4rem); padding: 1.6rem 1.2rem 1.6rem }
+  .title-lockup h1 img { width: min(88vw, 44rem) }
+  .title-lockup p { margin-top: 1rem; font-size: 1.4rem; letter-spacing: .08em }
+  .menu { width: 100%; max-width: 44rem }
+  .menu-card { min-height: 5.8rem }
+  .menu-copy strong { font-size: 1.8rem }
+  .menu-copy small { font-size: 1.2rem }
+  .menu-help { min-height: 4.4rem; padding: .6rem 1.4rem; font-size: 1.4rem }
+
+  .lobby-foot {
+    flex-wrap: wrap;
+    gap: .8rem 1.2rem;
+    margin: 0 1rem max(1rem, env(safe-area-inset-bottom));
+    padding: .8rem 1rem;
+    font-size: 1.3rem;
+  }
+  .scene-nav { margin-left: auto }
+
+  /* 面板全屏化，内部滚动 */
+  #backdrop,
+  #backdrop:has(.panel.wide) {
+    padding: max(1rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right))
+      max(1rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
+  }
+  .panel:not(.wide) { width: 100%; max-width: 56rem; max-height: 100dvh }
+  .panel.wide { width: 100%; height: 100dvh; max-height: 100dvh; border-radius: 0 }
+  #backdrop:has(.panel.wide) { padding: 0 }
+  #panelContent { padding: 1.2rem }
+  .panel-heading { padding: .8rem .8rem .8rem 1.2rem }
+  .panel-heading h2 { font-size: 1.8rem }
+  .setting-row, .statrow, .help-row { min-height: 5.2rem }
+  .row-buttons > * { flex: 1 1 45% }
+  .map-layout { grid-template-columns: 1fr }
+  .panel.wide .map-layout {
+    height: 100%;
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(32dvh, 1fr) minmax(0, 1fr);
+  }
+  .atlas-viewport { min-height: 32dvh }
+  .atlas-side { overflow: auto; padding-right: 0 }
+  .landmark-list { max-height: 18dvh }
+  .map-details h3 { font-size: 1.8rem }
+}
+
+/* 超小竖屏（≤480px） */
+@media (max-width: 480px) {
+  .brand-copy small { display: none }
+  .brand-copy strong { font-size: 1.3rem }
+  .title-lockup h1 img { width: min(92vw, 40rem) }
+  .title-lockup p { font-size: 1.3rem }
+  .menu-card--primary { min-height: 6.2rem }
+  .menu-copy strong { font-size: 1.7rem }
+  .menu-icon { width: 4.4rem; height: 4.4rem }
+  .menu-icon img { width: 3rem; height: 3rem }
+  .menu-row .menu-card { min-height: 5rem; font-size: 1.5rem }
+  .lobby-foot { flex-direction: column; align-items: stretch; gap: .6rem }
+  .foot-left { justify-content: center }
+  .scene-nav { margin: 0 auto }
+  .panel:not(.wide) { border-radius: var(--border-radius) }
+  .statrow, .setting-row { font-size: 1.4rem }
+  .help-row { font-size: 1.4rem }
+  .map-zoom { font-size: 1.3rem }
+}
+
+/* 触屏 + 极窄横屏时给面板全屏 */
+@media (pointer: coarse) and (max-height: 560px) {
+  #backdrop { padding: 0 }
+  .panel, .panel.wide {
+    width: 100%;
+    height: 100dvh;
+    max-height: 100dvh;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  #panelContent { padding: 1rem }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    scroll-behavior: auto !important;
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+/* ==========================================================================
+   嵌入 LiveAtlas 地图视图（iframe 内）
+   LiveAtlas 的「返回地图」按钮、右上角按钮列与右侧侧栏会浮在实景上方：
+   - 不显示大厅、不显示页面内返回按钮（退出只交给 LiveAtlas 左上角按钮）；
+   - 隐藏右上角时间/暂停与全部暂停入口（hotbar 仅保留「视角」「开门」）；
+   - 左上角小地图整体下移，避开宿主返回按钮；小地图仅展示、不可点开大地图；
+   - 小地图与状态栏收进左侧纵向流，关键 UI 保持左侧/底部；
+   - 3D 画布仍由 CSS 100% 撑满 iframe。
+   ========================================================================== */
+
+html.embed-mode #lobby,
+body.embed #lobby { display: none !important }
+html.embed-mode { background: #121212 }
+
+body.embed .hud-col {
+  display: flex;
+  position: absolute;
+  top: calc(max(1.2rem, env(safe-area-inset-top)) + 5.6rem);
+  left: max(1.2rem, env(safe-area-inset-left));
+  z-index: 6;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: .8rem;
+  max-width: calc(100vw - 2.4rem);
+}
+body.embed .mini {
+  position: static;
+  top: auto;
+  left: auto;
+  width: clamp(12rem, 13vw, 17rem);
+  cursor: default;
+  pointer-events: none;
+}
+body.embed .mini > span { font-size: 1.3rem }
+body.embed .mini kbd { display: none }
+body.embed #backToAtlas { display: none !important }
+body.embed .statusbar {
+  position: static;
+  align-items: flex-start;
+  padding: .4rem .9rem;
+  background: rgba(18, 18, 18, .72);
+  box-shadow: none;
+  font-size: 1.3rem;
+}
+body.embed #coordinates { font-size: 1.05rem }
+body.embed .game-tools { display: none !important }
+body.embed #perfHud { display: none !important }
+/* 同一功能只保留一个入口：独立模式下时间在右上工具条、嵌入模式下工具条隐藏、时间回到 hotbar；
+   暂停只保留右上工具条一处（嵌入模式无暂停）。 */
+body.embed .hotbar button[data-action="locomotion"] { display: none !important }
+body:not(.embed) .hotbar button[data-action="time"] { display: none !important }
+body.embed .hotbar {
+  left: 50%;
+  right: auto;
+  width: auto;
+  transform: translateX(-50%);
+}
+
+/* 移动端嵌入：顶部再让出宿主按钮高度，竖屏可玩 */
+@media (pointer: coarse) {
+  body.embed .hud-col {
+    top: calc(max(1rem, env(safe-area-inset-top)) + 5.6rem);
+    gap: .6rem;
+    max-width: calc(100vw - 2rem);
+  }
+  body.embed .mini { width: 13.6rem }
+  body.embed .mini > span { font-size: 1.2rem }
+  body.embed .statusbar { font-size: 1.2rem }
+}
+@media (orientation: landscape) and (max-height: 560px) {
+  body.embed .hud-col {
+    top: calc(max(.8rem, env(safe-area-inset-top)) + 5.2rem);
+    gap: .4rem;
+  }
+  body.embed .mini { width: 11.5rem; padding: .3rem }
+  body.embed .mini > span { font-size: 1.1rem }
+  body.embed #backToAtlas { min-height: 3rem; padding: 0 .8rem; font-size: 1.2rem }
+  body.embed .statusbar { padding: .3rem .7rem; font-size: 1.1rem }
+}
+

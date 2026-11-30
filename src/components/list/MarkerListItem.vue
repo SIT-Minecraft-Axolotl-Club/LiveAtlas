@@ -30,6 +30,7 @@ import {LiveAtlasMarker, LiveAtlasPathMarker, LiveAtlasPointMarker} from "@/inde
 import {MutationTypes} from "@/store/mutation-types";
 import SvgIcon from "@/components/SvgIcon.vue";
 import {LiveAtlasMarkerType} from "@/util/markers";
+import {createRealSceneTarget} from "@/util/realScene";
 import "@/assets/icons/marker_point.svg";
 import "@/assets/icons/marker_line.svg";
 import "@/assets/icons/marker_area.svg";
@@ -79,10 +80,22 @@ export default defineComponent({
 
 		const pan = () => {
 			if(props.marker.type === LiveAtlasMarkerType.POINT) {
+				//While the real scene view is active, teleport the viewer to the marker instead of panning the map
+				if(store.state.realSceneActive) {
+					store.commit(MutationTypes.SET_REAL_SCENE_TARGET,
+						createRealSceneTarget(props.marker.location, props.marker.tooltip));
+					return;
+				}
+
 				store.commit(MutationTypes.SET_VIEW_TARGET, {
 					location: props.marker.location,
 				});
 			} else {
+				//Areas/lines cannot be teleported to; keep showing the real scene
+				if(store.state.realSceneActive) {
+					return;
+				}
+
 				store.commit(MutationTypes.SET_VIEW_TARGET, {
 					location: (props.marker as LiveAtlasPathMarker).bounds,
 					options: {

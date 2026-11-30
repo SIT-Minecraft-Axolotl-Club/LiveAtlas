@@ -17,6 +17,14 @@
 <template>
 	<section class="sidebar" role="none" ref="sidebar">
 		<header class="sidebar__buttons">
+			<button v-if="realSceneEnabled" type="button"
+              class="button--realscene"
+              :title="realSceneLabel"
+              :aria-label="realSceneLabel"
+              :aria-pressed="realSceneActive"
+              @click="enterRealSceneView">
+				<SvgIcon name="real_scene"></SvgIcon>
+			</button>
 			<button ref="maps-button" v-if="mapCount > 1 || serverCount > 1" type="button"
               class="button--maps" data-section="maps"
               :title="mapCount > 1 ? messageWorlds : messageServers"
@@ -63,10 +71,12 @@ import MarkersSection from "@/components/sidebar/MarkersSection.vue";
 import SvgIcon from "@/components/SvgIcon.vue";
 import {handleKeyboardEvent} from "@/util/events";
 import {focus} from "@/util";
+import {enterRealScene, getRealSceneConfig} from "@/util/realScene";
 import "@/assets/icons/players.svg";
 import "@/assets/icons/maps.svg";
 import "@/assets/icons/servers.svg";
 import "@/assets/icons/marker_point.svg";
+import "@/assets/icons/real_scene.svg";
 
 export default defineComponent({
 	components: {
@@ -97,6 +107,13 @@ export default defineComponent({
 
 			markerUIEnabled = computed(() => store.getters.markerUIEnabled),
 			playerMakersEnabled = computed(() => store.getters.playerMarkersEnabled),
+
+			realSceneEnabled = computed(() => !!getRealSceneConfig()),
+			realSceneActive = computed(() => store.state.realSceneActive),
+			realSceneLabel = computed(() => {
+				const config = getRealSceneConfig();
+				return config ? config.controlLabel : '';
+			}),
 
 			playersVisible = computed(() => currentlyVisible.value.has('players')),
 			mapsVisible = computed(() => currentlyVisible.value.has('maps')),
@@ -142,6 +159,14 @@ export default defineComponent({
 			}
 		}
 
+		//Enter the real scene view mode at the current map position. Leaving is only possible
+		//through the "back to map" button in the map viewport, so this is enter-only.
+		const enterRealSceneView = () => {
+			if(!store.state.realSceneActive) {
+				enterRealScene();
+			}
+		};
+
 		//Move focus when sidebar sections become visible
 		const focusSection = (section: LiveAtlasSidebarSection) => focus(`[data-section=${section}] .section__heading button`);
 
@@ -170,9 +195,14 @@ export default defineComponent({
 			playerMakersEnabled,
 			markerUIEnabled,
 
+			realSceneEnabled,
+			realSceneActive,
+			realSceneLabel,
+
 			handleSidebarKeydown,
 			handleSectionKeydown,
 			handleSectionClick,
+			enterRealSceneView,
 		}
 	},
 });

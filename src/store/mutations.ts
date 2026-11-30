@@ -34,6 +34,7 @@ import {
 	LiveAtlasSidebarSectionState,
 	LiveAtlasMarker,
 	LiveAtlasMapViewTarget,
+	LiveAtlasRealSceneTarget,
 	LiveAtlasGlobalMessageConfig,
 	LiveAtlasUIConfig, LiveAtlasServerDefinition
 } from "@/index";
@@ -82,6 +83,8 @@ export type Mutations<S = State> = {
 	[MutationTypes.CLEAR_PARSED_URL](state: S): void
 	[MutationTypes.SET_FOLLOW_TARGET](state: S, payload: LiveAtlasPlayer): void
 	[MutationTypes.SET_VIEW_TARGET](state: S, payload: LiveAtlasMapViewTarget): void
+	[MutationTypes.SET_REAL_SCENE_ACTIVE](state: S, payload: boolean): void
+	[MutationTypes.SET_REAL_SCENE_TARGET](state: S, payload: LiveAtlasRealSceneTarget | null): void
 	[MutationTypes.CLEAR_FOLLOW_TARGET](state: S, a?: void): void
 	[MutationTypes.CLEAR_VIEW_TARGET](state: S, a?: void): void
 
@@ -464,6 +467,21 @@ export const mutations: MutationTree<State> & Mutations = {
 		state.viewTarget = target;
 	},
 
+	//Enable/disable the real scene view mode, replacing the map viewport
+	[MutationTypes.SET_REAL_SCENE_ACTIVE](state: State, active: boolean) {
+		state.realSceneActive = active;
+
+		//Avoid keeping a stale teleport target around while the map is showing
+		if(!active) {
+			state.realSceneTarget = undefined;
+		}
+	},
+
+	//Set the location/landmark the real scene view mode should show
+	[MutationTypes.SET_REAL_SCENE_TARGET](state: State, target: LiveAtlasRealSceneTarget | null) {
+		state.realSceneTarget = target || undefined;
+	},
+
 	//Clear the follow target
 	[MutationTypes.CLEAR_FOLLOW_TARGET](state: State) {
 		state.followTarget = undefined;
@@ -544,6 +562,9 @@ export const mutations: MutationTree<State> & Mutations = {
 	[MutationTypes.RESET](state: State): void {
 		state.followTarget = undefined;
 		state.viewTarget = undefined;
+
+		state.realSceneActive = false;
+		state.realSceneTarget = undefined;
 
 		state.players.clear();
 		state.sortedPlayers.splice(0, state.sortedPlayers.length);

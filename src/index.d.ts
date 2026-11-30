@@ -95,7 +95,26 @@ interface LiveAtlasGlobalConfig {
 	servers: Map<string, LiveAtlasServerDefinition>;
 	messages: LiveAtlasGlobalMessageConfig;
 	ui: LiveAtlasUIConfig;
+	realScene?: LiveAtlasRealSceneConfig;
 	version?: number;
+}
+
+interface LiveAtlasRealSceneConfig {
+	enabled?: boolean;
+	url?: string;
+	label?: string;
+	controlLabel?: string;
+	markerLabel?: string;
+	returnLabel?: string;
+}
+
+interface LiveAtlasRealSceneTarget {
+	location: {
+		x: number;
+		z: number;
+	};
+	name?: string;
+	nonce: number;
 }
 
 interface LiveAtlasServerDefinition {
@@ -158,6 +177,7 @@ interface LiveAtlasWorldDefinition {
 	displayName: string;
 	dimension: LiveAtlasDimension;
 	seaLevel: number;
+	center?: Coordinate;
 	maps: Set<LiveAtlasMapDefinition>;
 }
 

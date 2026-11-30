@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#121212">
+  <meta name="color-scheme" content="dark">
+  <title>螈神：像素上应 · 奉贤校区</title>
+  <script>
+    // 嵌入 LiveAtlas 实景视图时，首帧就给 <html> 打标记并隐藏大厅，避免大厅闪现；
+    // app.js 加载后再补上 body.embed 以启用嵌入态 HUD 布局。
+    (() => { try {
+      const q = new URLSearchParams(location.search);
+      const h = new URLSearchParams(location.hash.replace(/^#/, ''));
+      if (q.get('embed') === '1' || h.get('embed') === '1' || window.parent !== window) {
+        document.documentElement.classList.add('embed-mode');
+      }
+    } catch {} })();
+  </script>
+  <link rel="icon" href="assets/pixel-logo.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="lobby">
+    <div class="scene-image" id="sceneImage" aria-hidden="true"></div>
+    <div class="panorama-shade" aria-hidden="true"></div>
+    <header class="mast">
+      <button class="brand" data-action="home" title="游戏大厅">
+        <img src="assets/club.png" alt="">
+        <span class="brand-copy"><strong>上海应用技术大学</strong><small>Minecraft 六角恐龙社</small></span>
+      </button>
+      <div class="utilities">
+        <button class="icon-btn" data-action="mute" title="切换声音" aria-label="切换声音"><i data-i="volume"></i></button>
+        <button class="icon-btn" data-action="settings" title="游戏设置" aria-label="游戏设置"><i data-i="settings"></i></button>
+      </div>
+    </header>
+
+    <main class="lobby-main">
+      <div class="title-lockup">
+        <h1><img src="assets/wordmark.png" alt="螈神：像素上应"></h1>
+        <p>上海应用技术大学 · 奉贤校区</p>
+      </div>
+      <nav class="menu" aria-label="游戏大厅">
+        <button class="menu-card menu-card--primary" data-action="tour">
+          <span class="menu-icon"><img src="assets/grass-block.png" alt=""></span>
+          <span class="menu-copy"><strong>校园观光</strong><small>漫步或旁观飞行，探访 42 处地标</small></span>
+          <i class="menu-arrow" data-i="right"></i>
+        </button>
+        <div class="menu-row">
+          <button class="menu-card nav" data-action="map"><i data-i="map"></i><span>校园地图</span></button>
+          <button class="menu-card nav" data-action="records"><i data-i="trophy"></i><span>探访记录</span></button>
+        </div>
+        <button class="menu-help" data-action="help"><kbd>?</kbd> 操作指南</button>
+      </nav>
+    </main>
+
+    <footer class="lobby-foot">
+      <div class="foot-left">
+        <a class="external-link" href="https://www.sitmc.club/pixelsit/" target="_blank" rel="noopener">社团实景地图 <i data-i="external"></i></a>
+        <span class="foot-stats">42 处地标</span>
+      </div>
+      <div class="scene-nav" aria-label="校园风景">
+        <button class="square" data-action="previous" aria-label="上一处风景"><i data-i="left"></i></button>
+        <span><b id="sceneName">亲水平台</b><small><span id="sceneIndex">01</span> / 03</small></span>
+        <button class="square" data-action="next" aria-label="下一处风景"><i data-i="right"></i></button>
+      </div>
+    </footer>
+  </div>
+
+  <section id="game" hidden aria-label="校园游戏">
+    <canvas id="view" tabindex="0" aria-label="校园画面，可拖动转向"></canvas>
+    <div id="danger"></div><div id="mist"></div>
+    <div class="hud-col">
+      <button class="mini" data-action="map" title="打开校园地图 M">
+        <canvas id="minimap" width="256" height="154"></canvas>
+        <span><i data-i="map"></i><b id="miniPlace">奉贤校区</b><kbd>M</kbd></span>
+      </button>
+      <button id="backToAtlas" class="textbtn" hidden data-action="exitEmbed">← 返回地图</button>
+      <div class="statusbar"><span id="modeLabel"></span><span id="coordinates"></span></div>
+    </div>
+    <div class="game-tools">
+      <button class="time-button" data-action="time" aria-label="调整校园时间"><i data-i="clock"></i><span id="timeValue">15:30</span></button>
+      <button class="icon-btn" data-action="pause" aria-label="暂停"><i data-i="pause"></i></button>
+    </div>
+    <div id="area"></div><div id="cross"></div>
+    <div id="boundary">前面的区域，以后再来探索吧</div>
+    <div id="hintBar">WASD 行走　·　空格跳跃　·　R 疾跑　·　E 开门　·　F 旁观飞行</div>
+    <nav class="hotbar" aria-label="物品快捷栏">
+      <button data-action="camera" data-short="视角" title="切换视角（V）" aria-label="切换视角 V"><img src="gui/spyglass.png" alt=""><kbd>V</kbd><span>切换视角</span></button>
+      <button data-action="locomotion" data-short="模式" title="切换步行 / 旁观飞行（F）" aria-label="切换步行或旁观飞行 F"><img src="gui/feather.png" alt=""><kbd>F</kbd><span>步行 / 旁观飞行</span></button>
+      <button data-action="interact" data-short="开门" title="开关门（E）" aria-label="开关门 E"><img src="gui/oak_door.png" alt=""><kbd>E</kbd><span>开关门</span></button>
+      <button data-action="time" data-short="时间" title="校园时间" aria-label="校园时间"><img src="gui/clock_00.png" alt=""><span>校园时间</span></button>
+      <button data-action="help" data-short="帮助" title="操作指南" aria-label="操作指南"><img src="gui/book.png" alt=""><span>操作指南</span></button>
+      <button data-action="settings" data-short="设置" title="游戏设置" aria-label="游戏设置"><img src="gui/comparator.png" alt=""><span>游戏设置</span></button>
+    </nav>
+    <output id="perfHud" hidden></output>
+    <button id="skip" class="textbtn" hidden data-action="skip">跳过入场 <kbd>Space</kbd></button>
+    <div id="touch">
+      <div id="stick"><b></b></div>
+      <div id="touchkeys"><button data-key="Space">跳</button><button data-key="KeyC">蹲</button></div>
+    </div>
+  </section>
+
+  <div id="backdrop" hidden>
+    <section class="panel" role="dialog" aria-modal="true" aria-labelledby="panelTitle">
+      <div class="panel-heading"><div><div id="panelCode"></div><h2 id="panelTitle"></h2></div><button class="icon-btn" data-action="close" title="关闭" aria-label="关闭"><i data-i="close"></i></button></div>
+      <div id="panelContent"></div>
+    </section>
+  </div>
+  <div id="loader" hidden role="status"><img src="assets/club.png" alt=""><strong id="loadingText">正在载入校园</strong><div class="load-track"><b></b></div></div>
+  <div id="toast" role="status"></div>
+  <div id="rotate" role="status">
+    <i data-i="rotate"></i>
+    <div><h2>横屏视野更佳</h2><p>竖屏也可继续游玩</p></div>
+    <button class="textbtn" data-action="orient">开启横屏</button>
+  </div>
+  <script src="boot.js"></script>
+</body>
+</html>

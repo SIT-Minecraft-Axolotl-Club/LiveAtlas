@@ -32,7 +32,7 @@ import {
 	LiveAtlasChat,
 	LiveAtlasUIModal,
 	LiveAtlasSidebarSectionState,
-	LiveAtlasMarker, LiveAtlasMapViewTarget
+	LiveAtlasMarker, LiveAtlasMapViewTarget, LiveAtlasRealSceneTarget
 } from "@/index";
 import {
 	DynmapMarkerUpdate,
@@ -73,6 +73,9 @@ export type State = {
 
 	followTarget?: LiveAtlasPlayer;
 	viewTarget?: LiveAtlasMapViewTarget;
+
+	realSceneActive: boolean;
+	realSceneTarget?: LiveAtlasRealSceneTarget;
 
 	currentMapProvider?: Readonly<LiveAtlasMapProvider>;
 	currentServer?: LiveAtlasServerDefinition;
@@ -209,6 +212,9 @@ export const state: State = {
 
 	followTarget: undefined,
 	viewTarget: undefined,
+
+	realSceneActive: false,
+	realSceneTarget: undefined,
 
 	currentMapProvider: undefined,
 	currentServer: undefined,

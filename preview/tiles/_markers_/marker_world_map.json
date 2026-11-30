@@ -1,0 +1,16 @@
+{
+    "sets": {
+        "教学楼": "bighouse",
+        "行政楼": "default",
+        "综合学科楼": "building",
+        "食堂": "cutlery",
+        "图书馆": "bookshelf",
+        "工程训练中心": "hammer",
+        "运动场馆": "walk",
+        "其他": "default",
+        "学生活动中心": "bricks",
+        "医务楼": "heart",
+        "校门": "door",
+        "宿舍": "house"
+    }
+}

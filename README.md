@@ -35,6 +35,71 @@ Dev builds are available in [Github actions](https://github.com/JLyne/LiveAtlas/
 The index.html file can be edited to add custom favicons, styles or analytics, just like the map plugins original UIs. All LiveAtlas messages can also be modified here for translation purposes.
 You are also free to build LiveAtlas yourself to make further changes.
 
+## Real scene integration
+LiveAtlas can optionally embed an external static "real scene" viewer (such as a pixel-art campus walking tour) as a **third view mode** next to the regular flat/isometric map views. The integration is **disabled by default**: without a `realScene` configuration entry, LiveAtlas behaves exactly as before.
+
+Add a `realScene` object to `window.liveAtlasConfig` in `index.html`:
+
+```js
+window.liveAtlasConfig = {
+    // ... servers/messages/ui as usual ...
+    realScene: {
+        enabled: true,                 // Optional, defaults to true when url is set
+        url: './campus/',              // Path/URL of the viewer, resolved against document.baseURI
+        label: '实景漫游',              // View title, defaults to 'Real scene'
+        controlLabel: '实景漫游',       // Sidebar button label, defaults to label
+        markerLabel: '进入实景',         // Marker popup button label, defaults to label
+        returnLabel: '返回地图'          // "Back to map" button label, defaults to 'Back to map'
+    }
+};
+```
+
+| Option | Default | Description |
+| --- | --- | --- |
+| `enabled` | `true` (when `url` is set) | Set to `false` to disable the feature even if a `url` is configured |
+| `url` | none | Required. Path or URL of the viewer. Relative paths are resolved against `document.baseURI` |
+| `label` | `'Real scene'` | View title, used for the loading state and the iframe title |
+| `controlLabel` | value of `label` | Label/tooltip used by the sidebar button |
+| `markerLabel` | value of `label` | Label used by the "enter real scene" button in point marker popups |
+| `returnLabel` | `'Back to map'` | Label of the floating "back to map" button shown in the real scene view |
+
+Deployment:
+
+- Build LiveAtlas as usual and copy the viewer's static files (its `index.html`, JS, CSS, assets...) into a directory next to the deployed LiveAtlas `index.html`, e.g. `dist/campus/` for `url: './campus/'`.
+- No server-side changes are required; the viewer is loaded in an iframe and is expected to run entirely client-side.
+
+Behaviour when enabled:
+
+- There are exactly two entry points:
+  - a "real scene" button in the sidebar button row, to the left of the maps button (order: real scene, maps, markers, players). Clicking it switches the map viewport to the real scene view mode, entering at the current map centre;
+  - an "enter real scene" button at the top of every point marker popup that has a location (visible without scrolling), deep linking to the marker's location and name.
+- Entering the view mode always deep links to a position, so the viewer goes straight into the 3D tour instead of showing its own lobby. If no target is available the current map centre (or the world centre) is used as a fallback.
+- The view mode is not a modal: the LiveAtlas sidebar, marker/map/player lists and product UI stay available, while the Leaflet controls are hidden. The iframe fills the map viewport and is destroyed when leaving the view mode (freeing WebGL/animation resources), so returning to the map preserves the previous map centre and zoom.
+- The only way to leave the view mode is the floating "back to map" button (label configurable via `returnLabel`) in the top left of the viewport. The viewer reserves top space for it in embedded mode and its own duplicate back button is hidden. There are no new-tab/external-link exits and no extra LiveAtlas map/time/pause controls over the viewer. Map switching is disabled while the real scene view is active.
+- Deep links use the viewer URL with the following query parameters (existing query parameters in `url` are preserved):
+  - `x` and `z`: the marker's block coordinates, rounded to integers.
+  - `name`: the marker's tooltip/label (only included when the marker has one).
+
+  For example: `campus/?x=128&z=-64&name=图书馆`. The viewer is expected to enter the nearest landmark when a location is provided.
+- While the real scene view is active, selecting a point marker in the sidebar markers list teleports the viewer to that landmark (through the `pixel-campus:enter` message below) instead of panning the hidden map.
+- The embedded viewer can ask LiveAtlas to leave the real scene view by posting a message to the parent window from the iframe:
+  ```js
+  window.parent.postMessage({type: 'pixel-campus:close'}, '*');
+  ```
+- Conversely, LiveAtlas can teleport an already running viewer without reloading it by posting:
+  ```js
+  window.parent.postMessage({type: 'pixel-campus:enter', x: 128, z: -64, name: '图书馆'}, '*');
+  ```
+  (messages received by LiveAtlas are only accepted when their source is the real scene iframe).
+
+### Deployment for map.sitmc.club
+
+This checkout is also used to deploy the Shanghai Institute of Technology campus map. The deployed site combines the
+LiveAtlas frontend with the pixel-campus real scene viewer bundled in `pixel-campus/` and served from `./campus/`.
+The viewer supports walking and spectator-style flight (`F` toggles, `?fly=1` deep links straight into flight), and
+is responsive for mobile/tablet use. See [DEPLOY.md](DEPLOY.md) for the build, upload and verification steps
+(`node scripts/build-deploy.mjs`, `node preview/server.mjs`, `node preview/check.mjs`).
+
 ## Building
 This repository uses [yarn zero-installs](https://yarnpkg.com/features/zero-installs), so all dependencies are provided without installing. You can run `yarn run serve` to start a local dev server, or `yarn run build` to build LiveAtlas.
 

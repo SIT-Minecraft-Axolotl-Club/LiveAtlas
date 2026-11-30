@@ -47,6 +47,9 @@ export enum MutationTypes {
 	SET_FOLLOW_TARGET = 'setFollowTarget',
 	SET_VIEW_TARGET = 'setViewTarget',
 
+	SET_REAL_SCENE_ACTIVE = 'setRealSceneActive',
+	SET_REAL_SCENE_TARGET = 'setRealSceneTarget',
+
 	CLEAR_FOLLOW_TARGET = 'clearFollow',
 	CLEAR_VIEW_TARGET = 'clearViewTarget',
 

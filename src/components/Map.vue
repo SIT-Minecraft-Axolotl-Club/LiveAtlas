@@ -15,7 +15,9 @@
   -->
 
 <template>
-	<div class="map" :style="{backgroundColor: mapBackground }" v-bind="$attrs" :aria-label="mapTitle">
+	<!-- Note: no :class binding here, Leaflet adds its own classes to this element at runtime -->
+	<div class="map" :data-real-scene-active="realSceneActive ? 'true' : undefined"
+		 :style="{backgroundColor: mapBackground }" v-bind="$attrs" :aria-label="mapTitle">
 		<template v-if="leaflet">
 			<TileLayer v-for="[name, map] in maps" :key="name" :options="map" :leaflet="leaflet"></TileLayer>
 
@@ -31,6 +33,8 @@
 			<LoginControl v-if="loginEnabled" :leaflet="leaflet"></LoginControl>
 			<ChatControl v-if="chatBoxEnabled" :leaflet="leaflet"></ChatControl>
 		</template>
+
+		<RealSceneView v-if="realSceneEnabled && realSceneActive"></RealSceneView>
 	</div>
 
 	<MapContextMenu v-if="contextMenuEnabled && leaflet" :leaflet="leaflet"></MapContextMenu>
@@ -55,6 +59,8 @@ import {LoadingControl} from "@/leaflet/control/LoadingControl";
 import MapContextMenu from "@/components/map/MapContextMenu.vue";
 import LoginControl from "@/components/map/control/LoginControl.vue";
 import TileLayerOverlay from "@/components/map/layer/TileLayerOverlay.vue";
+import RealSceneView from "@/components/map/RealSceneView.vue";
+import {createRealSceneTarget, getRealSceneConfig} from "@/util/realScene";
 
 export default defineComponent({
 	components: {
@@ -68,7 +74,8 @@ export default defineComponent({
 		LinkControl,
 		ChatControl,
 		LogoControl,
-		LoginControl
+		LoginControl,
+		RealSceneView
 	},
 
 	setup() {
@@ -84,6 +91,8 @@ export default defineComponent({
 			coordinatesControlEnabled = computed(() => store.getters.coordinatesControlEnabled),
 			clockControlEnabled = computed(() => store.getters.clockControlEnabled),
 			linkControlEnabled = computed(() => store.state.components.linkControl),
+			realSceneEnabled = computed(() => !!getRealSceneConfig()),
+			realSceneActive = computed(() => store.state.realSceneActive),
 			chatBoxEnabled = computed(() => store.state.components.chatBox),
 			loginEnabled = computed(() => store.state.components.login),
 			contextMenuEnabled = computed(() => !store.state.ui.disableContextMenu),
@@ -113,6 +122,8 @@ export default defineComponent({
 			coordinatesControlEnabled,
 			clockControlEnabled,
 			linkControlEnabled,
+			realSceneEnabled,
+			realSceneActive,
 			chatBoxEnabled,
 			loginEnabled,
 			contextMenuEnabled,
@@ -135,6 +146,11 @@ export default defineComponent({
 	watch: {
 		followTarget: {
 			handler(newValue, oldValue) {
+				//Following a player only applies to the map view, ignore it while the real scene is showing
+				if (newValue && useStore().state.realSceneActive) {
+					return;
+				}
+
 				if (newValue) {
 					this.updateFollow(newValue, !oldValue || newValue.name !== oldValue.name);
 				}
@@ -144,9 +160,23 @@ export default defineComponent({
 		viewTarget: {
 			handler(newValue) {
 				if (newValue) {
+					const store = useStore();
+
+					//While the real scene is showing, view targets teleport the real scene instead of panning the map
+					if (store.state.realSceneActive) {
+						store.commit(MutationTypes.CLEAR_VIEW_TARGET, undefined);
+
+						if (!('min' in newValue.location)) {
+							store.commit(MutationTypes.SET_REAL_SCENE_TARGET,
+								createRealSceneTarget(newValue.location));
+						}
+
+						return;
+					}
+
 					//Immediately clear if on the correct world, to allow repeated panning
 					if (this.currentWorld && newValue.location.world === this.currentWorld.name) {
-						useStore().commit(MutationTypes.CLEAR_VIEW_TARGET, undefined);
+						store.commit(MutationTypes.CLEAR_VIEW_TARGET, undefined);
 					}
 
 					this.setView(newValue);
@@ -154,10 +184,20 @@ export default defineComponent({
 			},
 			deep: true
 		},
+		realSceneActive(newValue) {
+			if (newValue && this.leaflet) {
+				this.leaflet.closePopup();
+			}
+		},
 		currentMap(newValue, oldValue) {
 			const store = useStore();
 
 			if(newValue) {
+				//Changing the map always returns to the regular map view
+				if (store.state.realSceneActive) {
+					store.commit(MutationTypes.SET_REAL_SCENE_ACTIVE, false);
+				}
+
 				store.state.currentMapProvider!.populateMap(newValue);
 
 				if(this.leaflet) {
@@ -393,6 +433,13 @@ export default defineComponent({
 		@include focus-reset {
 			&:before {
 				content: none;
+			}
+		}
+
+		/* Hide the Leaflet controls while the real scene view mode is active */
+		&[data-real-scene-active="true"] {
+			::v-deep(.leaflet-control-container) {
+				display: none;
 			}
 		}
 	}
