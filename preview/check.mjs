@@ -233,7 +233,7 @@ const campusStateExpr = `(() => {
     place: (doc.getElementById('miniPlace') || {}).textContent || '',
     xyz: numbers ? numbers.map(Number) : [],
     walking: /步行/.test(mode),
-    elytraMentions: (bodyText.match(/鞘翅|竞速|烟花|赛道|螈环|自由飞行/g) || []).length,
+    elytraMentions: (bodyText.match(/鞘翅|竞速|烟花|赛道|螈环/g) || []).length,
     backToMap: !!doc.getElementById('backToAtlas') && !doc.getElementById('backToAtlas').hidden,
     title: doc.title,
   };
@@ -489,7 +489,7 @@ const direct = await waitUntil('campus place deep link', `
   return {
     mode,
     walking: /步行/.test(mode),
-    elytraMentions: (bodyText.match(/鞘翅|竞速|烟花|赛道|螈环|自由飞行/g) || []).length,
+    elytraMentions: (bodyText.match(/鞘翅|竞速|烟花|赛道|螈环/g) || []).length,
   };
 `, 120000);
 log('  ' + JSON.stringify(direct));

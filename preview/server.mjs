@@ -9,6 +9,7 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 
@@ -165,8 +166,12 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-server.listen(port, '127.0.0.1', () => {
+const host = process.env.HOST || '0.0.0.0';
+server.listen(port, host, () => {
+  const nets = obj => Object.values(obj).flat().filter(item => item && item.family === 'IPv4' && !item.internal).map(item => item.address);
+  const lan = nets(os.networkInterfaces());
   console.log(`preview: http://127.0.0.1:${port}`);
+  if (lan.length) console.log(`  phone  = http://${lan[0]}:${port}`);
   console.log(`  root   = ${root}`);
   console.log(`  campus = ${campus}`);
   console.log(`  tiles  = ${mapOrigin} (cached in ${cacheDir})`);

@@ -96,7 +96,7 @@ Behaviour when enabled:
 
 This checkout is also used to deploy the Shanghai Institute of Technology campus map. The deployed site combines the
 LiveAtlas frontend with the pixel-campus real scene viewer bundled in `pixel-campus/` and served from `./campus/`.
-The viewer supports walking and spectator-style flight (`F` toggles, `?fly=1` deep links straight into flight), and
+The viewer supports walking and collision-aware free flight (`F` toggles, `?fly=1` deep links straight into flight), and
 is responsive for mobile/tablet use. See [DEPLOY.md](DEPLOY.md) for the build, upload and verification steps
 (`node scripts/build-deploy.mjs`, `node preview/server.mjs`, `node preview/check.mjs`).
 

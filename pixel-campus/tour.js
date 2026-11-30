@@ -43,13 +43,13 @@ export async function buildTour({data,settings,progress,notify,sound,onArea,onEr
  const bodyOptions={...BODY};
  const FLY_BASE=18,FLY_SPRINT=45,FLY_LIFT=16,FLY_MIN_Y=-40,FLY_MAX_Y=320;
  function inputLabels(){
-  $('modeLabel').textContent=(walking?'漫步校园 · 步行 · ':'旁观飞行 · ')+(cameraMode?'第三人称':'第一人称');
+  $('modeLabel').textContent=(walking?'漫步校园 · 步行 · ':'自由飞行 · ')+(cameraMode?'第三人称':'第一人称');
   document.body.classList.toggle('is-flying',!walking);
   $('hintBar').textContent=walking?'WASD 行走　·　空格跳跃　·　R 疾跑　·　Shift 潜行　·　E 开门　·　V 视角　·　F 飞行':'WASD 平移　·　空格上升　·　Shift/C 下降　·　R 加速　·　V 视角　·　F 步行';
   const pad=$('touchkeys')?.querySelectorAll('button');
   if(pad&&pad.length===3){pad[0].textContent=walking?'跳':'升';pad[1].textContent=walking?'蹲':'降';pad[2].dataset.key=walking?'KeyR':'ShiftLeft';pad[2].textContent='速'}
   const toggle=document.querySelector('[data-action="locomotion"]');
-  if(toggle){toggle.setAttribute('aria-pressed',String(!walking));toggle.title=walking?'切换旁观飞行（F）':'切换步行（F）'}
+  if(toggle){toggle.setAttribute('aria-pressed',String(!walking));toggle.title=walking?'切换自由飞行（F）':'切换步行（F）'}
  }
  let idleTimer=0,previousYaw=NaN,previousPitch=NaN,lastRevision=-1,lastCameraMode=-1,previousTime=-1;
  let currentRatio=1,lastW=0,lastH=0,lastRange=0,monitorTime=0,monitorFrames=0,adaptive=1;
@@ -124,7 +124,7 @@ export async function buildTour({data,settings,progress,notify,sound,onArea,onEr
   intro=-1;$('skip').hidden=true;$('mist').style.opacity='0';
   landSpawn()
  }
- // 旁观飞行：无重力、可穿墙，仅受校园边界与高度范围约束。
+ // 自由飞行：无重力，但保留实体碰撞体积（不能穿墙/穿地形）；仅受校园边界与高度范围约束。
  function setFlying(value,options={}){
   if(mode!=='tour'||intro>=0)return;
   value=Boolean(value);
@@ -141,7 +141,7 @@ export async function buildTour({data,settings,progress,notify,sound,onArea,onEr
    pos.copy(feet);pos.y+=1.62;
   }
   previousYaw=NaN;inputLabels();drawUI();setCamera();wake();
-  if(!options.silent)notify(walking?'已切换步行':'已切换旁观飞行')
+  if(!options.silent)notify(walking?'已切换步行':'已切换自由飞行')
  }
  function changeLocomotion(){setFlying(walking)}
  async function teleport(p){
@@ -195,11 +195,16 @@ export async function buildTour({data,settings,progress,notify,sound,onArea,onEr
     if(stepDistance>1.75){stepDistance%=1.75;sound('stone'+(1+(footfall++%3)))}}
    pos.y=Math.min(420,pos.y);
   }else{
+   // 自由飞行：无重力，但保留实体碰撞体积（不能穿墙/穿地形）。
    const lift=Number(keys.has('Space'))-Number(shift||keys.has('KeyC'));
    const norm=Math.max(1,Math.hypot(f,s)),speed=sprint?FLY_SPRINT:FLY_BASE;
    delta.set(-Math.sin(yaw)*f+Math.cos(yaw)*s,0,-Math.cos(yaw)*f-Math.sin(yaw)*s).multiplyScalar(speed*dt/norm);
-   pos.x+=delta.x;pos.z+=delta.z;pos.y+=lift*FLY_LIFT*dt;
-   pos.y=clamp(pos.y,FLY_MIN_Y,FLY_MAX_Y);
+   delta.y=lift*FLY_LIFT*dt;
+   feet.copy(pos);feet.y-=eyeHeight;
+   bodyOptions.height=BODY.height;bodyOptions.stepHeight=0;
+   const moved=world.moveBody(feet,delta,bodyOptions);
+   if(moved.ready){pos.copy(feet);pos.y+=eyeHeight;pos.y=clamp(pos.y,FLY_MIN_Y,FLY_MAX_Y)}
+   else{pos.y=clamp(pos.y+delta.y,FLY_MIN_Y,FLY_MAX_Y)}
    vy=0;grounded=false;
   }
   const wall=world.boundaryDistance(pos.x,pos.z);if(wall<3){pos.x=prev.x;pos.z=prev.z}
@@ -245,7 +250,7 @@ export async function buildTour({data,settings,progress,notify,sound,onArea,onEr
  function stop(){arrival++;running=false;clearTimeout(idleTimer);idleTimer=0;cancelAnimationFrame(frame);mode='';intro=-1;keys.clear();$('game').hidden=true;$('skip').hidden=true;$('mist').style.opacity='0';$('danger').style.opacity='0';$('boundary').style.display='none'}
  function changeCamera(){if(mode!=='tour')return;cameraMode=1-cameraMode;wake();inputLabels();notify($('modeLabel').textContent)}
  function interact(){if(mode!=='tour'||intro>=0)return;
-  if(!walking){notify('旁观飞行时无法开关门，落地后按 F 切回步行');return}
+  if(!walking){notify('自由飞行时无法开关门，落地后按 F 切回步行');return}
   feet.copy(pos);feet.y-=eyeHeight;
   const changed=world.toggleDoor(pos,vector(),5,feet);
   if(changed){sound(changed==='closed'?'close1':'open1');previousYaw=NaN;wake()}

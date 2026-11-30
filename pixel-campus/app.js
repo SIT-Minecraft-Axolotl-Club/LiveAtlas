@@ -43,7 +43,7 @@ async function startTour(point,fly=false){
  // 旋转只作为可选提示（#rotate），不再自动请求全屏 / 锁定横屏，避免在 LiveAtlas iframe 内强制改变宿主方向。
  const e=await engine();enter();
  const timer=setTimeout(()=>loading(point?'正在载入'+point.name:'正在载入附近方块',.7),220);
- try{await e.startTour(point,{fly});if(point)notify('已抵达 '+point.name+(fly?' · 旁观飞行':''));else if(fly)notify('已进入旁观飞行')}catch(error){goHome();throw error}finally{clearTimeout(timer);$('loader').hidden=true}
+ try{await e.startTour(point,{fly});if(point)notify('已抵达 '+point.name+(fly?' · 自由飞行':''));else if(fly)notify('已进入自由飞行')}catch(error){goHome();throw error}finally{clearTimeout(timer);$('loader').hidden=true}
 }
 async function goToPlace(point=selected,fly=false){
  if(!point)return;
@@ -71,8 +71,8 @@ function settingsPanel(){
  '<label class="setting-row"><span>画面精度</span><select id="quality">'+[['auto','自适应'],['high','高清'],['low','省电']].map(([v,n])=>'<option value="'+v+'" '+(settings.quality===v?'selected':'')+'>'+n+'</option>').join('')+'</select></label><label class="setting-row"><span>入场云降动画</span><input type="checkbox" id="introSetting" '+(settings.intro?'checked':'')+'></label>'+
  '<label class="setting-row"><span>显示性能数据</span><input type="checkbox" id="statsSetting" '+(settings.stats?'checked':'')+'></label><div class="row-buttons"><button class="secondary" data-action="full">切换全屏</button></div>')
 }
-function help(){const rows=[['移动 / 疾跑','W A S D','R'],['转向','鼠标 / 拖动','方向键'],['步行 / 旁观飞行','F','双击空格'],['跳跃 / 上升','空格'],['潜行 / 下降','Shift','C'],['旁观飞行加速','R'],['开关门','E','右键'],['校园地图 / 切换视角','M','V'],['暂停','Esc']];
- panel('help','操作指南','CAMPUS CONTROLS',rows.map(([label,...keys])=>'<div class="help-row"><span>'+label+'</span><div>'+keys.map(k=>'<kbd>'+k+'</kbd>').join(' ')+'</div></div>').join('')+'<p class="fine">点击画面可用鼠标环视，再点一下锁定指针。触屏使用左侧摇杆移动、拖动右侧画面转向，右下角「跳 / 蹲 / 速」按钮随模式变为「升 / 降 / 速」。旁观飞行可穿墙，但会被校园边界和高度范围拉回。地图面板可以传送到任意地标。</p>')}
+function help(){const rows=[['移动 / 疾跑','W A S D','R'],['转向','鼠标 / 拖动','方向键'],['步行 / 自由飞行','F','双击空格'],['跳跃 / 上升','空格'],['潜行 / 下降','Shift','C'],['自由飞行加速','R'],['开关门','E','右键'],['校园地图 / 切换视角','M','V'],['暂停','Esc']];
+ panel('help','操作指南','CAMPUS CONTROLS',rows.map(([label,...keys])=>'<div class="help-row"><span>'+label+'</span><div>'+keys.map(k=>'<kbd>'+k+'</kbd>').join(' ')+'</div></div>').join('')+'<p class="fine">点击画面可用鼠标环视，再点一下锁定指针。触屏使用左侧摇杆移动、拖动右侧画面转向，右下角「跳 / 蹲 / 速」按钮随模式变为「升 / 降 / 速」。自由飞行可穿墙，但会被校园边界和高度范围拉回。地图面板可以传送到任意地标。</p>')}
 function mapTargets(place,index){
  const [x,y,width,height]=place.labelRect;
  const name=esc(place.name);
@@ -180,7 +180,7 @@ window.addEventListener('message',e=>{
  entryRequest=msg;scheduleEntry()
 });
 icons();sync();getData().catch(()=>{});
-// 触屏动作按钮只有「跳/蹲」两个（不提供疾跑按钮），随步行/旁观飞行切换图标与 aria 文案。
+// 触屏动作按钮只有「跳/蹲」两个（不提供疾跑按钮），随步行/自由飞行切换图标与 aria 文案。
 setInterval(()=>{
  const pad=$('touchkeys')?.querySelectorAll('button');
  if(!pad||pad.length!==2||!game?.mode)return;
