@@ -189,3 +189,61 @@ export const realSceneOrigin = (): string => {
 		return window.location.origin;
 	}
 };
+
+const ROUTE_HASH_KEY = 'realscene';
+
+/**
+ * Checks whether the current URL asks for the real scene view mode.
+ * Supported forms: `?view=realscene`, `?realscene=1`, `#realscene` (with optional x/z/name).
+ * @returns {boolean} True if the URL requests the real scene view
+ */
+export const hasRealSceneRoute = (): boolean => {
+	const params = new URLSearchParams(window.location.search),
+		hash = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+
+	return params.get('view') === 'realscene' || params.get('realscene') === '1' || hash.has(ROUTE_HASH_KEY);
+};
+
+/**
+ * Enters the real scene view mode when the page was opened with a real scene URL.
+ * Optional x/z/name parameters deep link straight to a landmark.
+ */
+export const applyRealSceneRoute = (): void => {
+	if(!getRealSceneConfig() || !hasRealSceneRoute()) {
+		return;
+	}
+
+	const params = new URLSearchParams(window.location.search),
+		hash = new URLSearchParams(window.location.hash.replace(/^#/, '')),
+		x = Number(params.get('x') ?? hash.get('x')),
+		z = Number(params.get('z') ?? hash.get('z')),
+		name = params.get('name') ?? hash.get('name') ?? undefined,
+		store = useStore();
+
+	if(Number.isFinite(x) && Number.isFinite(z)) {
+		store.commit(MutationTypes.SET_REAL_SCENE_TARGET, createRealSceneTarget({x, z}, name));
+	}
+
+	store.commit(MutationTypes.SET_REAL_SCENE_ACTIVE, true);
+};
+
+/**
+ * Keeps the URL hash in sync with the real scene view mode so the state is shareable/bookmarkable
+ * @param {boolean} active Whether the real scene view mode is active
+ */
+export const syncRealSceneRoute = (active: boolean): void => {
+	const url = new URL(window.location.href),
+		hash = new URLSearchParams(url.hash.replace(/^#/, ''));
+
+	if(active) {
+		hash.set(ROUTE_HASH_KEY, '1');
+	} else {
+		hash.delete(ROUTE_HASH_KEY);
+		hash.delete('x');
+		hash.delete('z');
+		hash.delete('name');
+	}
+
+	url.hash = hash.toString();
+	window.history.replaceState({}, '', url.toString());
+};

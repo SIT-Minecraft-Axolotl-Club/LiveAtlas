@@ -96,7 +96,7 @@
     <output id="perfHud" hidden></output>
     <button id="skip" class="textbtn" hidden data-action="skip">跳过入场 <kbd>Space</kbd></button>
     <div id="touch">
-      <div id="stick"><b></b></div>
+      <div id="stick" aria-label="方向键"><button data-key="KeyW" data-dpad="up" aria-label="前进"></button><button data-key="KeyA" data-dpad="left" aria-label="左移"></button><button data-key="KeyD" data-dpad="right" aria-label="右移"></button><button data-key="KeyS" data-dpad="down" aria-label="后退"></button></div>
       <div id="touchkeys"><button data-key="Space" class="touch-key" aria-label="跳跃" title="跳跃"></button><button data-key="KeyC" class="touch-key" aria-label="潜行" title="潜行"></button></div>
     </div>
   </section>
@@ -111,7 +111,7 @@
   <div id="toast" role="status"></div>
   <div id="rotate" role="status">
     <i data-i="rotate"></i>
-    <div><h2>横屏视野更佳</h2><p>竖屏也可继续游玩</p></div>
+    <div><h2>请旋转设备</h2><p>横屏进入奉贤校园</p></div>
     <button class="textbtn" data-action="orient">开启横屏</button>
   </div>
   <script src="boot.js"></script>

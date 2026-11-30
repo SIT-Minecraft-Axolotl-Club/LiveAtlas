@@ -33,6 +33,7 @@ import Map from './components/Map.vue';
 import Sidebar from './components/Sidebar.vue';
 import ChatBox from './components/ChatBox.vue';
 import {parseUrl} from '@/util';
+import {applyRealSceneRoute, syncRealSceneRoute} from '@/util/realScene';
 import {hideSplash, showSplash, showSplashError} from '@/util/splash';
 import LoginModal from "@/components/login/LoginModal.vue";
 import {clearPlayerImageCache} from "@/util/images";
@@ -79,6 +80,8 @@ export default defineComponent({
 					await store.dispatch(ActionTypes.LOAD_CONFIGURATION, undefined);
 					await store.dispatch(ActionTypes.START_UPDATES, undefined);
 
+					//Apply the real scene deep link after configuration load, since INIT/LOAD reset the view state
+					applyRealSceneRoute();
 					requestAnimationFrame(() => {
 						hideSplash();
 
@@ -204,6 +207,9 @@ export default defineComponent({
 		watch(playerImageUrl, () => {
 			clearPlayerImageCache();
 		});
+
+		//Real scene deep link: /?view=realscene or #realscene (optionally with x/z/name)
+		watch(() => store.state.realSceneActive, active => syncRealSceneRoute(!!active));
 
 		handleUrl();
 		onResize();

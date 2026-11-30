@@ -615,10 +615,7 @@ if (!mobileLayout.hotbar || mobileLayout.hotbar.y + mobileLayout.hotbar.h > 845)
 if (mobileLayout.hotbar && 844 - (mobileLayout.hotbar.y + mobileLayout.hotbar.h) > 44) {
   fail('mobile hotbar is not anchored to the bottom of the screen (gap ' + (844 - (mobileLayout.hotbar.y + mobileLayout.hotbar.h)) + 'px)');
 }
-if (!mobileLayout.stick || mobileLayout.stick.w < 40) fail('mobile real scene joystick is too small');
-if (!mobileLayout.stickSize || parseFloat(mobileLayout.stickSize.radius) < 8) {
-  fail('mobile joystick is not a Bedrock-style rounded pad: ' + JSON.stringify(mobileLayout.stickSize));
-}
+if (!mobileLayout.stick || mobileLayout.stick.w < 100) fail('mobile Bedrock D-pad is too small');
 if (!mobileLayout.actionButtons.length) fail('mobile action buttons are missing');
 for (const button of mobileLayout.actionButtons) {
   if (button.w < 56 || button.h < 56) fail('mobile action button is too small for a Bedrock-style control: ' + JSON.stringify(button));
@@ -640,6 +637,39 @@ if (descend) {
 if (mobileLayout.rotate && mobileLayout.rotate.display !== 'none' && mobileLayout.rotate.w * mobileLayout.rotate.h > 390 * 844 * 0.5) {
   fail('mobile real scene is blocked by the rotate overlay');
 }
+// The Bedrock D-pad must respond to presses, and the mandatory landscape gate must be shown in portrait.
+const dpadCode = [
+  '(async () => {',
+  "  const buttons = [...document.querySelectorAll('#stick button[data-dpad]')];",
+  '  const up = document.querySelector("#stick button[data-dpad=up]");',
+  '  const styles = buttons.map(b => getComputedStyle(b).backgroundImage);',
+  "  up.dispatchEvent(new PointerEvent('pointerdown', {bubbles: true, cancelable: true, pointerId: 21, pointerType: 'touch', isPrimary: true}));",
+  '  await new Promise(resolve => setTimeout(resolve, 120));',
+  '  const pressedDown = window.pixelCampus ? window.pixelCampus.state.pressed : -1;',
+  "  up.dispatchEvent(new PointerEvent('pointerup', {bubbles: true, cancelable: true, pointerId: 21, pointerType: 'touch', isPrimary: true}));",
+  '  await new Promise(resolve => setTimeout(resolve, 120));',
+  '  const pressedUp = window.pixelCampus ? window.pixelCampus.state.pressed : -1;',
+  "  const gate = document.getElementById('rotate');",
+  '  return {',
+  '    count: buttons.length, styles, pressedDown, pressedUp,',
+  '    gateVisible: !!gate && !gate.hidden && getComputedStyle(gate).display !== "none",',
+  '    gateHasButton: !!(gate && gate.querySelector("[data-action=orient]")),',
+  '    gateText: gate ? (gate.textContent || "").replace(/\\s+/g, " ") : "",',
+  '  };',
+  '})()',
+].join('\n');
+const mobileControls = await evaluate(`
+  const frame = document.querySelector('${realSceneFrame}');
+  return await frame.contentWindow.eval(${JSON.stringify(dpadCode)});
+`);
+log('  mobile controls: ' + JSON.stringify(mobileControls));
+if (mobileControls.count !== 4) fail('Bedrock D-pad is missing buttons: ' + JSON.stringify(mobileControls));
+if (mobileControls.styles.some(style => !/assets\/gui\/touch\/(up|down|left|right)/.test(style || ''))) {
+  fail('Bedrock D-pad buttons are missing vanilla arrow textures: ' + JSON.stringify(mobileControls.styles));
+}
+if (!(mobileControls.pressedDown > 0)) fail('D-pad press did not register movement input: ' + JSON.stringify(mobileControls));
+if (mobileControls.pressedUp !== 0) fail('D-pad released input was not cleared: ' + JSON.stringify(mobileControls));
+if (!mobileControls.gateVisible || !mobileControls.gateHasButton) fail('mandatory landscape/fullscreen gate is missing in mobile portrait');
 await sleep(1200);
 await screenshot('10-real-scene-mobile');
 await setMobile();
@@ -664,6 +694,30 @@ if (!standaloneMobile.hotbar || standaloneMobile.hotbar.y + standaloneMobile.hot
 await screenshot('11-campus-mobile-standalone');
 await cdp.send('Emulation.clearDeviceMetricsOverride');
 await cdp.send('Emulation.setTouchEmulationEnabled', {enabled: false});
+
+// ---------- 11. real scene deep link route ----------
+log('\n[11] real scene route');
+await navigate(BASE + '?view=realscene');
+await waitUntil('route opens real scene iframe', `return !!document.querySelector('${realSceneFrame}')`, 20000);
+await waitUntil('route campus boots', `return ${campusStateExpr};`, 180000);
+const routeState = await evaluate(`
+  return {
+    hash: location.hash,
+    hasView: !!document.querySelector('.real-scene-view'),
+    sidebarHidden: (() => {
+      const sidebar = document.querySelector('.sidebar');
+      return !sidebar || getComputedStyle(sidebar).display === 'none';
+    })(),
+  };
+`);
+log('  ' + JSON.stringify(routeState));
+if (!/realscene/.test(routeState.hash)) fail('real scene route did not sync to the URL hash: ' + routeState.hash);
+if (!routeState.hasView) fail('?view=realscene did not open the real scene view');
+if (!routeState.sidebarHidden) fail('real scene route did not hide the map sidebar');
+await screenshot('12-realscene-route');
+await returnToMap();
+const clearedState = await evaluate(`return {hash: location.hash}`);
+if (/realscene/.test(clearedState.hash)) fail('leaving the real scene did not clear the route hash: ' + clearedState.hash);
 
 // ---------- results ----------
 cdp.close();

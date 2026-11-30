@@ -29,7 +29,7 @@ function loading(txt,p){$('loader').hidden=false;$('loadingText').textContent=tx
 async function engine(){if(game)return game;
  if(!building)building=(async()=>{loading('正在载入奉贤校区',.05);try{game=await buildTour({data:await getData(),settings,progress:p=>loading('正在载入奉贤校区',p),notify,sound:t=>audio.play(t),onArea:p=>{if(!visited.has(p.id)){visited.add(p.id);save('sit.visited',[...visited])}},onError:m=>{goHome();notify(m)}});
  // 供宿主页面（LiveAtlas）或调试脚本查询实景状态
- window.pixelCampus={get state(){return {mode:game?.mode||'',flying:Boolean(game?.flying),intro:Boolean(game?.intro),embedded}}};
+ window.pixelCampus={get state(){return {mode:game?.mode||'',flying:Boolean(game?.flying),intro:Boolean(game?.intro),embedded,pressed:Number(game?.pressed)||0}}};
  return game}finally{building=null;$('loader').hidden=true}})();return building
 }
 function panel(id,title,code,html,wide=false){mapControls?.dispose();mapControls=null;if(deck.hidden)lastFocus=document.activeElement;panelID=id;deck.hidden=false;deck.classList.toggle('time-panel',id==='time');deck.firstElementChild.classList.toggle('wide',wide);$('panelTitle').textContent=title;$('panelCode').textContent=code;content.innerHTML=html;icons(content);game?.pause(true);
@@ -197,4 +197,28 @@ setInterval(()=>{
   }
  })
 },350);
+// 移动端横屏强制入口：竖屏时全屏阻断，点「开启横屏」进入全屏并锁定横屏；横屏后自动隐藏并尝试全屏。
+function setupLandscapeGate(){
+ if(!matchMedia('(pointer:coarse)').matches)return;
+ const gate=$('rotate');
+ if(!gate)return;
+ const portrait=()=>matchMedia('(orientation:portrait)').matches;
+ async function goFullscreen(){
+  try{if(!document.fullscreenElement)await document.documentElement.requestFullscreen({navigationUI:'hide'})}catch{}
+  try{await screen.orientation?.lock?.('landscape')}catch{}
+  update();
+ }
+ function update(){
+  const show=!!game?.mode&&portrait();
+  gate.hidden=!show;
+  gate.style.setProperty('display',show?'flex':'none','important');
+ }
+ gate.addEventListener('click',e=>{if(e.target.closest('[data-action="orient"]'))goFullscreen()});
+ const onOrientationChange=()=>{update();if(!portrait()&&game?.mode)goFullscreen()};
+ window.addEventListener('orientationchange',onOrientationChange);
+ matchMedia('(orientation:portrait)').addEventListener?.('change',onOrientationChange);
+ document.addEventListener('fullscreenchange',update);
+ setInterval(update,600);
+}
+setupLandscapeGate();
 initDeepLink().catch(e=>{console.warn('深链打开失败',e);goHome()});

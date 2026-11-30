@@ -278,13 +278,14 @@ export async function buildTour({data,settings,progress,notify,sound,onArea,onEr
  canvas.addEventListener('pointerup',e=>{if(e.pointerType==='mouse'&&dragStart&&Math.hypot(e.clientX-dragStart.x,e.clientY-dragStart.y)<4){try{canvas.requestPointerLock?.()?.catch(()=>{})}catch{}}dragStart=null});
  document.addEventListener('mousemove',e=>{if(document.pointerLockElement===canvas)look(e.movementX,e.movementY)});
  canvas.addEventListener('lostpointercapture',()=>lookTouch=null);
- const joy=$('stick'),nub=joy.firstElementChild;
- function touchMove(e){wake();const b=joy.getBoundingClientRect();stickX=clamp((e.clientX-b.left-b.width/2)/(b.width*.26),-1,1);stickY=clamp((e.clientY-b.top-b.height/2)/(b.height*.26),-1,1);nub.style.transform='translate('+stickX*(b.width*.235)+'px,'+stickY*(b.height*.235)+'px)'}
- joy.addEventListener('pointerdown',e=>{stickTouch=e.pointerId;joy.setPointerCapture(e.pointerId);touchMove(e)});
- joy.addEventListener('pointermove',e=>{if(e.pointerId===stickTouch)touchMove(e)});joy.addEventListener('lostpointercapture',()=>{stickTouch=null;stickX=stickY=0;nub.style.transform=''});
- document.querySelectorAll('[data-key]').forEach(b=>{b.onpointerdown=e=>{try{b.setPointerCapture(e.pointerId)}catch{};
-  if(b.dataset.key==='Space')handleJumpTap();
-  pressKey(b.dataset.key,true);wake()};b.onlostpointercapture=()=>pressKey(b.dataset.key,false)});
+ // 移动端使用基岩版十字键（#stick 内的 data-key 按钮），方向输入由下面的按键处理统一接管。
+ document.querySelectorAll('[data-key]').forEach(b=>{
+  const release=()=>pressKey(b.dataset.key,false);
+  b.onpointerdown=e=>{try{b.setPointerCapture(e.pointerId)}catch{};
+   if(b.dataset.key==='Space')handleJumpTap();
+   pressKey(b.dataset.key,true);wake()};
+  b.onpointerup=release;b.onpointercancel=release;b.onlostpointercapture=release;
+ });
  canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();stop();onError('图形设备暂时不可用，请刷新后重新进入。')});
   function pressKey(code,down){
   if(paused)return;
@@ -295,5 +296,5 @@ export async function buildTour({data,settings,progress,notify,sound,onArea,onEr
   if(down)keys.add(code);else keys.delete(code);
   wake()
  }
- return {world,renderSettings,startTour,teleport,interact,pause,stop,changeCamera,changeLocomotion,setFlying,skip:()=>{if(intro>=0)endIntro()},get intro(){return intro>=0},get mode(){return mode},get flying(){return !walking},get position(){return pos},key:pressKey}
+ return {world,renderSettings,startTour,teleport,interact,pause,stop,changeCamera,changeLocomotion,setFlying,skip:()=>{if(intro>=0)endIntro()},get intro(){return intro>=0},get mode(){return mode},get flying(){return !walking},get position(){return pos},get pressed(){return keys.size},key:pressKey}
 }
