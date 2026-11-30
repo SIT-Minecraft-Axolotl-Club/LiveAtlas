@@ -1760,8 +1760,8 @@ body.embed .hotbar {
     touch-action: none !important;
   }
   #touchkeys button:nth-child(1) {
-    width: 7.4rem !important;
-    height: 7.4rem !important;
+    width: 7.2rem !important;
+    height: 7.2rem !important;
     margin: 0 !important;
     background-image: url(assets/gui/touch/jump.png) !important;
   }
@@ -1770,8 +1770,8 @@ body.embed .hotbar {
     transform: scale(.96) !important;
   }
   #touchkeys button:nth-child(2) {
-    width: 6.6rem !important;
-    height: 6.6rem !important;
+    width: 7.2rem !important;
+    height: 7.2rem !important;
     margin: 0 !important;
     background-image: url(assets/gui/touch/sneak.png) !important;
   }
@@ -1810,6 +1810,6 @@ body.embed .hotbar {
   #stick b { width: 4.2rem !important; height: 4.2rem !important }
   #touchkeys { bottom: calc(max(.6rem, env(safe-area-inset-bottom)) + 6.2rem) !important }
   #touchkeys button:nth-child(1) { width: 6.2rem !important; height: 6.2rem !important }
-  #touchkeys button:nth-child(2) { width: 5.6rem !important; height: 5.6rem !important }
+  #touchkeys button:nth-child(2) { width: 6.2rem !important; height: 6.2rem !important }
 }
 
