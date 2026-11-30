@@ -1874,3 +1874,25 @@ body.embed .mini {
 body.embed .hud-col {
   left: 1rem !important;
 }
+
+/* 横屏但未全屏时提供的全屏入口（浏览器不允许无手势自动全屏） */
+#fullscreenHint {
+  position: fixed;
+  z-index: 40;
+  top: max(1rem, env(safe-area-inset-top));
+  left: 50%;
+  padding: .6rem 1.6rem;
+  transform: translateX(-50%);
+  color: var(--text-emphasis);
+  background: rgba(18, 18, 18, .9);
+  border: 1px solid var(--border-color);
+  border-radius: var(--border-radius);
+  box-shadow: var(--box-shadow);
+  font-size: 1.3rem;
+  line-height: 1.6;
+  text-shadow: var(--text-shadow);
+  cursor: pointer;
+  pointer-events: auto;
+}
+#fullscreenHint[hidden] { display: none !important }
+#fullscreenHint:hover, #fullscreenHint:focus-visible { background: var(--background-hover) }

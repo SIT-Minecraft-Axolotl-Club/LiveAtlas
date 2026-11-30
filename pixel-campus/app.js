@@ -202,22 +202,35 @@ function setupLandscapeGate(){
  if(!matchMedia('(pointer:coarse)').matches)return;
  const gate=$('rotate');
  if(!gate)return;
+ // 横屏后若还没全屏：给一个可点的「全屏」按钮；任意触屏（用户手势）也会自动尝试全屏。
+ const fsHint=document.createElement('button');
+ fsHint.id='fullscreenHint';fsHint.type='button';fsHint.textContent='全屏';fsHint.hidden=true;
+ document.body.appendChild(fsHint);
  const portrait=()=>matchMedia('(orientation:portrait)').matches;
  async function goFullscreen(){
-  try{if(!document.fullscreenElement)await document.documentElement.requestFullscreen({navigationUI:'hide'})}catch{}
+  try{if(!document.fullscreenElement&&document.documentElement.requestFullscreen)await document.documentElement.requestFullscreen({navigationUI:'hide'})}catch{}
   try{await screen.orientation?.lock?.('landscape')}catch{}
   update();
  }
  function update(){
-  const show=!!game?.mode&&portrait();
-  gate.hidden=!show;
-  gate.style.setProperty('display',show?'flex':'none','important');
+  const active=!!game?.mode;
+  const showGate=active&&portrait();
+  gate.hidden=!showGate;
+  gate.style.setProperty('display',showGate?'flex':'none','important');
+  fsHint.hidden=!(active&&!portrait()&&!document.fullscreenElement);
  }
- gate.addEventListener('click',e=>{if(e.target.closest('[data-action="orient"]'))goFullscreen()});
- const onOrientationChange=()=>{update();if(!portrait()&&game?.mode)goFullscreen()};
+ gate.addEventListener('click',()=>goFullscreen());
+ fsHint.addEventListener('click',goFullscreen);
+ const onOrientationChange=()=>{update();if(!portrait()&&game?.mode&&!document.fullscreenElement)goFullscreen()};
  window.addEventListener('orientationchange',onOrientationChange);
  matchMedia('(orientation:portrait)').addEventListener?.('change',onOrientationChange);
- document.addEventListener('fullscreenchange',update);
+ document.addEventListener('fullscreenchange',()=>{
+  update();
+  // 全屏后再次尝试锁定横屏（部分浏览器只允许在全屏下锁定方向）
+  if(document.fullscreenElement)screen.orientation?.lock?.('landscape')?.catch?.(()=>{});
+ });
+ // 浏览器只允许在用户手势内进入全屏：横屏下第一次触摸屏幕时自动全屏
+ document.addEventListener('pointerdown',()=>{if(game?.mode&&!portrait()&&!document.fullscreenElement)goFullscreen()},{capture:true});
  setInterval(update,600);
 }
 setupLandscapeGate();
