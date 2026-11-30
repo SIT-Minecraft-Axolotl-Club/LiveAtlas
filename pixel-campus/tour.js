@@ -38,7 +38,7 @@ export async function buildTour({data,settings,progress,notify,sound,onArea,onEr
  const img=new Image();img.src=asset('assets/world/overhead.webp');const mini=$('minimap'),ctx=mini.getContext('2d');
  let mode='',cameraMode=0,yaw=0,pitch=0,running=false,paused=false,intro=-1,last=0,elapsed=0,uiTime=0,lastArea='',danger=false,lastBoundarySound=-100,stickX=0,stickY=0,frame=0,keys=new Set(),lookTouch=null;
  const feet=new T.Vector3(),delta=new T.Vector3();
- let walking=true,grounded=false,crouching=false,vy=0,eyeHeight=1.62,stepDistance=0,stride=0,footfall=0,jumpHeld=false;
+ let walking=true,grounded=false,crouching=false,vy=0,eyeHeight=1.62,stepDistance=0,stride=0,footfall=0,jumpHeld=false,flightAirborne=false;
  let arrival=0,dragStart=null,lastSpace=-1000;
  const bodyOptions={...BODY};
  const FLY_BASE=18,FLY_SPRINT=45,FLY_LIFT=16,FLY_MIN_Y=-40,FLY_MAX_Y=320;
@@ -130,10 +130,10 @@ export async function buildTour({data,settings,progress,notify,sound,onArea,onEr
   value=Boolean(value);
   if(value!==walking)return;
   if(value){
-   walking=false;crouching=false;vy=0;grounded=false;eyeHeight=1.62;jumpHeld=keys.has('Space');
+   walking=false;crouching=false;vy=0;grounded=false;eyeHeight=1.62;jumpHeld=keys.has('Space');flightAirborne=false;
    if(options.lift)pos.y=Math.min(FLY_MAX_Y,pos.y+options.lift);
   }else{
-   walking=true;vy=0;grounded=false;crouching=false;jumpHeld=keys.has('Space');
+   walking=true;vy=0;grounded=false;crouching=false;jumpHeld=keys.has('Space');flightAirborne=false;
    feet.copy(pos);feet.y-=eyeHeight;
    let clear=false;
    for(let i=0;i<=32;i++){probe.copy(feet);probe.y+=i;if(world.bodyClear(probe,{height:1.8,radius:.3})){feet.copy(probe);clear=true;break}}
@@ -203,7 +203,12 @@ export async function buildTour({data,settings,progress,notify,sound,onArea,onEr
    feet.copy(pos);feet.y-=eyeHeight;
    bodyOptions.height=BODY.height;bodyOptions.stepHeight=0;
    const moved=world.moveBody(feet,delta,bodyOptions);
-   if(moved.ready){pos.copy(feet);pos.y+=eyeHeight;pos.y=clamp(pos.y,FLY_MIN_Y,FLY_MAX_Y)}
+   if(moved.ready){
+    pos.copy(feet);pos.y+=eyeHeight;pos.y=clamp(pos.y,FLY_MIN_Y,FLY_MAX_Y);
+    if(!moved.grounded)flightAirborne=true;
+    // 飞行中（离地过）落回地面/方块上时自动切回步行模式；刚在地面按 F 起飞的瞬间不会误触发。
+    if(flightAirborne&&moved.grounded&&lift<=0){setFlying(false,{silent:true});return}
+   }
    else{pos.y=clamp(pos.y+delta.y,FLY_MIN_Y,FLY_MAX_Y)}
    vy=0;grounded=false;
   }

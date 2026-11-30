@@ -409,11 +409,23 @@ await evaluate(`(() => {
 if (!climbed) fail(`spectator flight did not ascend (start Y ${startY})`);
 else log('  after ascend: ' + JSON.stringify(climbed));
 await screenshot('06-spectator-flight');
-await evaluate(pressF);
-await waitUntil('back to walking', `
+// Descend into the ground: landing must automatically switch back to walking.
+await evaluate(`(() => {
+  const d = document.querySelector('${realSceneFrame}').contentDocument;
+  d.dispatchEvent(new KeyboardEvent('keydown', {code: 'ShiftLeft', key: 'Shift', bubbles: true, cancelable: true}));
+  return true;
+})()`);
+const autoLanded = await waitUntil('auto switch to walking after landing', `
   const state = ${campusStateExpr};
-  return state && /步行/.test(state.mode) ? true : null;
-`, 10000);
+  return state && /步行/.test(state.mode) ? state : null;
+`, 25000).catch(() => null);
+await evaluate(`(() => {
+  const d = document.querySelector('${realSceneFrame}').contentDocument;
+  d.dispatchEvent(new KeyboardEvent('keyup', {code: 'ShiftLeft', key: 'Shift', bubbles: true}));
+  return true;
+})()`);
+if (!autoLanded) fail('flying into the ground did not automatically switch back to walking mode');
+else log('  auto landed: ' + JSON.stringify(autoLanded));
 
 // ---------- 6. sidebar landmark list teleports inside the real scene ----------
 log('\n[6] sidebar landmark list teleport');
