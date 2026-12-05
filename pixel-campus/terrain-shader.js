@@ -73,9 +73,9 @@ void main(){
   float glint=pow(max(0.,dot(reflect(-lightDirection,vNormal),eye)),110.);
   lit+=directLight*glint*(1.-shade);
  }
- if(style==3.)lit+=base*vec3(.29,.19,.075)*night;
+ if(style==3.)lit+=base*vec3(.32,.21,.085)*night;
+ if(style==6.)lit=max(lit,base*mix(vec3(.96,.93,.86),vec3(1.18,1.08,.92),night));
  gl_FragColor=vec4(pow(max(lit,vec3(0)),vec3(2.2)),1.);
  #include <fog_fragment>
  #include <colorspace_fragment>
 }`;
-

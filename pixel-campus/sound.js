@@ -40,8 +40,7 @@ music.addEventListener('error',()=>{
  nextTrack();sync();
 });
 
-const effectNames={click:'click.wav'};
-for(const name of ['stone1','stone2','stone3','grass1','grass2','grass3','open1','close1'])effectNames[name]=name+'.wav';
+const effectNames={click:'click.wav',stone1:'stone1.wav',stone2:'stone2.wav',stone3:'stone3.wav',open1:'open1.wav',close1:'close1.wav'};
 const effects=new Map();
 let ctx,fxBus,master;
 async function loadEffect(type){
@@ -67,7 +66,7 @@ async function play(type){
   const buffer=await loadEffect(type);
   if(muted||document.hidden||effectVolume===0)return;
   const source=ctx.createBufferSource(),gain=ctx.createGain();
-  source.buffer=buffer;gain.gain.value=/^(stone|grass)/.test(type)?.52:1;
+  source.buffer=buffer;gain.gain.value=type.startsWith('stone')?.52:1;
   source.connect(gain);gain.connect(fxBus);source.start();
   source.onended=()=>{source.disconnect();gain.disconnect()};
  }catch{}

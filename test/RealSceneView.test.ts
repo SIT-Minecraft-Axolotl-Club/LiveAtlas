@@ -20,6 +20,7 @@ import type {App} from 'vue';
 import RealSceneView from '@/components/map/RealSceneView.vue';
 import {useStore} from '@/store';
 import {MutationTypes} from '@/store/mutation-types';
+import {addWorld, clearWorlds} from './helpers';
 
 let app: App<Element> | null = null,
 	container: HTMLDivElement | null = null;
@@ -92,6 +93,8 @@ describe('RealSceneView', () => {
 		const store = useStore();
 		store.commit(MutationTypes.SET_REAL_SCENE_ACTIVE, false);
 		store.commit(MutationTypes.SET_REAL_SCENE_TARGET, null);
+		store.commit(MutationTypes.CLEAR_VIEW_TARGET, undefined);
+		clearWorlds();
 		window.liveAtlasConfig = {} as any;
 	});
 
@@ -217,6 +220,55 @@ describe('RealSceneView', () => {
 		(el.querySelector('.real-scene-return') as HTMLButtonElement).click();
 		await nextTick();
 		expect(useStore().state.realSceneActive).toBe(false);
+	});
+
+	it('syncs the visitor 3D position back to the 2D map when returning via button, close message, or M key', async () => {
+		const store = useStore();
+		addWorld('overworld', 1);
+		store.commit(MutationTypes.SET_CURRENT_MAP, {worldName: 'overworld_0', mapName: 'map_0'});
+
+		const el = mountView({url: './campus/', returnLabel: '返回地图'});
+		await nextTick();
+
+		commitScene(true, {x: 10, z: 20});
+		await nextTick();
+
+		const frame = el.querySelector('.real-scene-view__iframe') as HTMLIFrameElement,
+			{win} = stubFrameContext(frame);
+
+		frame.dispatchEvent(new Event('load'));
+		await nextTick();
+
+		//Viewer reports updated 3D position while roaming
+		window.dispatchEvent(new MessageEvent('message', {
+			data: {type: 'pixel-campus:position', x: 185.6, z: -92.3},
+			source: win as any,
+		}));
+		await nextTick();
+
+		//Pressing M returns to the 2D map centered on the latest 3D position
+		window.dispatchEvent(new KeyboardEvent('keydown', {code: 'KeyM', key: 'm', cancelable: true}));
+		await nextTick();
+
+		expect(store.state.realSceneActive).toBe(false);
+		expect(store.state.viewTarget?.location).toMatchObject({world: 'overworld_0', x: 186, z: -92});
+
+		//Close message carrying final coordinates also syncs the 2D map
+		store.commit(MutationTypes.CLEAR_VIEW_TARGET, undefined);
+		commitScene(true, {x: 10, z: 20});
+		await nextTick();
+
+		const frame2 = el.querySelector('.real-scene-view__iframe') as HTMLIFrameElement,
+			{win: win2} = stubFrameContext(frame2);
+
+		window.dispatchEvent(new MessageEvent('message', {
+			data: {type: 'pixel-campus:close', x: -45, z: 312},
+			source: win2 as any,
+		}));
+		await nextTick();
+
+		expect(store.state.realSceneActive).toBe(false);
+		expect(store.state.viewTarget?.location).toMatchObject({world: 'overworld_0', x: -45, z: 312});
 	});
 });
 

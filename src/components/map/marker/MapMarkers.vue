@@ -94,10 +94,14 @@ export default defineComponent({
 		});
 
 		onMounted(() => {
+			nonReactiveState.markerLayers.set(props.set.id, layers);
 			createMarkers();
 			registerSetUpdateHandler(handleUpdate, props.set.id);
 		});
 		onUnmounted(() => {
+			if(nonReactiveState.markerLayers.get(props.set.id) === layers) {
+				nonReactiveState.markerLayers.delete(props.set.id);
+			}
 			unregisterSetUpdateHandler(handleUpdate, props.set.id);
 		});
 	},

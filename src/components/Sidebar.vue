@@ -15,7 +15,7 @@
   -->
 
 <template>
-	<section class="sidebar" role="none" ref="sidebar">
+	<section :class="['sidebar', {'sidebar--with-logo': hasBottomLogo}]" role="none" ref="sidebar">
 		<header class="sidebar__buttons">
 			<button v-if="realSceneEnabled" type="button"
               class="button--realscene"
@@ -114,6 +114,9 @@ export default defineComponent({
 				const config = getRealSceneConfig();
 				return config ? config.controlLabel : '';
 			}),
+			hasBottomLogo = computed(() => store.state.components.logoControls.some(
+				logo => !logo.position || logo.position === 'bottomright'
+			)),
 
 			playersVisible = computed(() => currentlyVisible.value.has('players')),
 			mapsVisible = computed(() => currentlyVisible.value.has('maps')),
@@ -198,6 +201,7 @@ export default defineComponent({
 			realSceneEnabled,
 			realSceneActive,
 			realSceneLabel,
+			hasBottomLogo,
 
 			handleSidebarKeydown,
 			handleSectionKeydown,
@@ -222,6 +226,10 @@ export default defineComponent({
 	font-size: 1.5rem;
 	will-change: transform;
 	pointer-events: none;
+
+	&.sidebar--with-logo {
+		padding-bottom: calc(var(--ui-button-size) + var(--ui-element-spacing) * 2);
+	}
 
 	ul, ol, li {
 		padding: 0;

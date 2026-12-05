@@ -1,11 +1,15 @@
 // Keep one packed instance stream per distant cluster and refine only visible tiles.
+const EMISSIVE_RGB=new Set(['229,203,145','207,235,224','238,230,213','234,214,164','231,227,198','187,121,80']);
 export function createStream(T,scene,{config,distant,materials,atlasInfo,counts,unpacked}){
  const {minX,minZ,minY,maxY,tile,tiles,palette}=config;
  const group=new T.Group();group.name='奉贤校区';scene.add(group);
  const lut=new Uint8Array(palette.length*6*6);
- for(let id=0;id<palette.length;id++)for(let face=0;face<6;face++){
-  const slot=atlasInfo.faces[id][face===3?1:face===2?2:0],o=(id*6+face)*6;
-  lut[o]=slot%atlasInfo.columns;lut[o+1]=Math.floor(slot/atlasInfo.columns);lut.set(atlasInfo.average[slot],o+2);lut[o+5]=palette[id][3]
+ for(let id=0;id<palette.length;id++){
+  const p=palette[id],st=p[3]===6||(p[3]===0&&EMISSIVE_RGB.has(p[0]+','+p[1]+','+p[2]))?6:p[3];
+  for(let face=0;face<6;face++){
+   const slot=atlasInfo.faces[id][face===3?1:face===2?2:0],o=(id*6+face)*6;
+   lut[o]=slot%atlasInfo.columns;lut[o+1]=Math.floor(slot/atlasInfo.columns);lut.set(atlasInfo.average[slot],o+2);lut[o+5]=st
+  }
  }
  function pack(raw,ox=0,oz=0){const dst=new Uint8Array(raw.length/8*12);
   for(let i=0,j=0;i<raw.length;i+=8,j+=12){dst[j]=raw[i]+ox;dst[j+1]=raw[i+1];dst[j+2]=raw[i+2]+oz;const face=raw[i+3];dst[j+3]=face;dst[j+4]=raw[i+4];dst[j+5]=raw[i+5];const n=((raw[i+6]|raw[i+7]<<8)*6+face)*6;
@@ -126,8 +130,8 @@ export function createStream(T,scene,{config,distant,materials,atlasInfo,counts,
   for(const c of prefetch){c.prefetch=true;c.level='mid';c.lastUse=now}
   for(const c of cells){refresh(c);
    for(const [k,m] of Object.entries(c.meshes)){if(m.visible||m===c.transition?.old||m===c.transition?.next)continue;
-    if(c.distance>820||now-c.lastUse>6500||(k==='full'&&c.distance>190)){
-      group.remove(m);m.geometry.dispose();delete c.meshes[k]
+    if(c.distance>860||now-c.lastUse>12000||(k==='full'&&c.distance>200)){
+     group.remove(m);m.geometry.dispose();delete c.meshes[k]
     }}
   }
   flush();
@@ -138,4 +142,3 @@ export function createStream(T,scene,{config,distant,materials,atlasInfo,counts,
  function dispose(){destroyed=true;scene.remove(group);group.traverse(o=>o.geometry?.dispose())}
  return {update,dispose,get transitioning(){return transitions.size>0},get revision(){return revision}}
 }
-

@@ -634,8 +634,8 @@ if (descend) {
     fail(`joystick margins differ from the action button margin (left ${mobileLayout.stick.x}, bottom ${stickBottom}, expected ${bottomMargin})`);
   }
 }
-if (mobileLayout.rotate && mobileLayout.rotate.display !== 'none' && mobileLayout.rotate.w * mobileLayout.rotate.h > 390 * 844 * 0.5) {
-  fail('mobile real scene is blocked by the rotate overlay');
+if (!mobileLayout.rotate || mobileLayout.rotate.display === 'none') {
+  fail('mandatory portrait rotate gate should be visible in mobile portrait');
 }
 // The Bedrock D-pad must respond to presses, and the mandatory landscape gate must be shown in portrait.
 const dpadCode = [
@@ -689,7 +689,7 @@ const standaloneMobile = await waitUntil('standalone campus mobile', `
 `, 120000);
 log('  ' + JSON.stringify(standaloneMobile));
 if (standaloneMobile.overflowX) fail('standalone campus overflows horizontally on mobile');
-if (standaloneMobile.rotateBlocking) fail('standalone campus is blocked by the rotate overlay on mobile');
+if (!standaloneMobile.rotateBlocking) fail('standalone campus should show mandatory rotate gate in mobile portrait');
 if (!standaloneMobile.hotbar || standaloneMobile.hotbar.y + standaloneMobile.hotbar.h > 845) fail('standalone campus hotbar outside the mobile viewport');
 await screenshot('11-campus-mobile-standalone');
 await cdp.send('Emulation.clearDeviceMetricsOverride');

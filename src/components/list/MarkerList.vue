@@ -19,7 +19,7 @@
          name="search" :value="searchQuery" :placeholder="messageMarkersSearchPlaceholder"
          @keydown="(e: KeyboardEvent) => e.stopImmediatePropagation()" @input="onSearchInput">
 	<RadioList v-if="markers.size" name="marker" v-bind="$attrs" @keydown="onListKeydown">
-		<MarkerListItem v-for="[id, marker] in markers" :key="id" :marker="marker" :id="id"></MarkerListItem>
+		<MarkerListItem v-for="[id, marker] in markers" :key="id" :marker="marker" :id="id" :set-id="markerSet.id"></MarkerListItem>
 		<button type="button" ref="showMoreButton" v-if="viewLimit < total" @click.prevent="showMore">{{ messageShowMore }}</button>
 	</RadioList>
 	<div v-else-if="searchQuery" class="section__skeleton" v-bind="$attrs">{{ messageSkeletonMarkersSearch }}</div>
@@ -96,7 +96,7 @@ export default defineComponent({
 
 				count++;
 
-				if(count < viewLimit.value) {
+				if(count <= viewLimit.value) {
 					markers.value.set(id, reactive(marker));
 				}
 			});

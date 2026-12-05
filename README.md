@@ -70,26 +70,26 @@ Deployment:
 
 Behaviour when enabled:
 
-- There are exactly two entry points:
-  - a "real scene" button in the sidebar button row, to the left of the maps button (order: real scene, maps, markers, players). Clicking it switches the map viewport to the real scene view mode, entering at the current map centre;
-  - an "enter real scene" button at the top of every point marker popup that has a location (visible without scrolling), deep linking to the marker's location and name.
-- Entering the view mode always deep links to a position, so the viewer goes straight into the 3D tour instead of showing its own lobby. If no target is available the current map centre (or the world centre) is used as a fallback.
-- The view mode is not a modal: the LiveAtlas sidebar, marker/map/player lists and product UI stay available, while the Leaflet controls are hidden. The iframe fills the map viewport and is destroyed when leaving the view mode (freeing WebGL/animation resources), so returning to the map preserves the previous map centre and zoom.
-- The only way to leave the view mode is the floating "back to map" button (label configurable via `returnLabel`) in the top left of the viewport. The viewer reserves top space for it in embedded mode and its own duplicate back button is hidden. There are no new-tab/external-link exits and no extra LiveAtlas map/time/pause controls over the viewer. Map switching is disabled while the real scene view is active.
+- Entry points:
+  - a "real scene" button in the sidebar button row, to the left of the maps button (order: real scene, maps, markers, players). Clicking it (or pressing `M` on the 2D map) switches the map viewport to the real scene view mode, entering at the current map centre;
+  - an "enter real scene" button at the top of every point marker popup that has a location (visible without scrolling), deep linking to the marker's location and name;
+  - an "enter real scene" item in the map right-click context menu that spawns directly above the clicked `(x, z)` coordinate in safe collision-checked free flight (`exact=1&fly=1`, falling back to the nearest landmark when outside the campus bounds).
+- Entering the view mode always deep links straight into the 3D tour. If no target is available the current map centre (or the world centre) is used as a fallback.
+- The view mode owns the full map viewport: the LiveAtlas sidebar and Leaflet controls are hidden while active. The iframe fills the viewport and is destroyed when leaving the view mode (freeing WebGL/animation resources). Returning via the top-left "back to map" button, clicking the minimap, or pressing `M` automatically pans the 2D map to the visitor's latest 3D `(x, z)` coordinates.
+- The URL hash preserves the LiveAtlas map segment verbatim while syncing `&realscene=1` (also supporting `?view=realscene` / `#realscene` deep links).
 - Deep links use the viewer URL with the following query parameters (existing query parameters in `url` are preserved):
   - `x` and `z`: the marker's block coordinates, rounded to integers.
   - `name`: the marker's tooltip/label (only included when the marker has one).
+  - `exact=1` & `fly=1`: optional flags used by right-click map entry to spawn directly above `(x, z)` in safe free flight rather than snapping to the nearest landmark.
 
-  For example: `campus/?x=128&z=-64&name=图书馆`. The viewer is expected to enter the nearest landmark when a location is provided.
-- While the real scene view is active, selecting a point marker in the sidebar markers list teleports the viewer to that landmark (through the `pixel-campus:enter` message below) instead of panning the hidden map.
-- The embedded viewer can ask LiveAtlas to leave the real scene view by posting a message to the parent window from the iframe:
-  ```js
-  window.parent.postMessage({type: 'pixel-campus:close'}, '*');
-  ```
-- Conversely, LiveAtlas can teleport an already running viewer without reloading it by posting:
-  ```js
-  window.parent.postMessage({type: 'pixel-campus:enter', x: 128, z: -64, name: '图书馆'}, '*');
-  ```
+  For example: `campus/?x=128&z=-64&name=图书馆` (nearest landmark walk point) or `campus/?x=128&z=-64&exact=1&fly=1` (safe aerial spawn directly above the coordinate).
+- Embedded messaging protocol:
+  - Viewer → LiveAtlas:
+    - `{type: 'pixel-campus:ready'}` — dismisses the host loading overlay as soon as the first 3D frame renders.
+    - `{type: 'pixel-campus:position', x: 128, z: -64}` — reports the visitor's latest 3D coordinates so returning to the 2D map centers there.
+    - `{type: 'pixel-campus:close', x?: 128, z?: -64}` — requests leaving the real scene view (and optionally supplies final coordinates).
+  - LiveAtlas → Viewer:
+    - `{type: 'pixel-campus:enter', x: 128, z: -64, name: '图书馆'}` — teleports an already running viewer in place without reloading it.
   (messages received by LiveAtlas are only accepted when their source is the real scene iframe).
 
 ### Deployment for map.sitmc.club

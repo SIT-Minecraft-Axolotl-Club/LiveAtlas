@@ -35,6 +35,9 @@
 			<li role="none">
 				<button type="button" role="menuitem" @click.prevent="pan">{{ messageCenterHere }}</button>
 			</li>
+			<li v-if="realSceneEnabled" role="none">
+				<button type="button" role="menuitem" @click.prevent="openRealScene">{{ realSceneLabel }}</button>
+			</li>
 			<WorldListItem v-if="currentMap && mapCount > 1" :world="currentMap.appendedWorld || currentMap.world" name="context"></WorldListItem>
 		</ul>
 	</nav>
@@ -48,6 +51,7 @@ import LiveAtlasLeafletMap from "@/leaflet/LiveAtlasLeafletMap";
 import WorldListItem from "@/components/list/WorldListItem.vue";
 import {clipboardError, clipboardSuccess, getUrlForLocation} from "@/util";
 import {handleKeyboardEvent} from "@/util/events";
+import {enterRealScene, getRealSceneConfig} from "@/util/realScene";
 
 export default defineComponent({
 	name: "MapContextMenu",
@@ -66,6 +70,8 @@ export default defineComponent({
 
 			messageCopyLink = computed(() => store.state.messages.contextMenuCopyLink),
 			messageCenterHere = computed(() => store.state.messages.contextMenuCenterHere),
+			realSceneEnabled = computed(() => !!getRealSceneConfig()),
+			realSceneLabel = computed(() => getRealSceneConfig()?.markerLabel || ''),
 
 			menuElement = ref<HTMLInputElement | null>(null),
 			menuVisible = computed(() => !!event.value),
@@ -164,6 +170,13 @@ export default defineComponent({
 			}
 		}
 
+		const openRealScene = () => {
+			if (event.value) {
+				enterRealScene({x: location.value.x, z: location.value.z}, undefined, {exact: true, fly: true});
+				closeContextMenu();
+			}
+		}
+
 		watch(event, value => {
 			if(value) {
 				props.leaflet.closePopup();
@@ -230,6 +243,9 @@ export default defineComponent({
 			style,
 
 			pan,
+			openRealScene,
+			realSceneEnabled,
+			realSceneLabel,
 			handleKeydown,
 		}
 	},

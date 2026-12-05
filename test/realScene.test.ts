@@ -16,12 +16,15 @@
 
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 import {
+	applyRealSceneRoute,
 	createRealSceneTarget,
 	enterRealScene,
 	exitRealScene,
 	getRealSceneConfig,
+	hasRealSceneRoute,
 	realSceneEnterMessage,
-	realSceneUrl
+	realSceneUrl,
+	syncRealSceneRoute
 } from '@/util/realScene';
 import {useStore} from '@/store';
 import {MutationTypes} from '@/store/mutation-types';
@@ -89,6 +92,14 @@ describe('realScene', () => {
 		expect(url.searchParams.get('x')).toBe('13');
 		expect(url.searchParams.get('z')).toBe('-3');
 		expect(url.searchParams.get('name')).toBe('图书馆');
+		expect(url.searchParams.get('exact')).toBeNull();
+		expect(url.searchParams.get('fly')).toBeNull();
+
+		const exactUrl = new URL(realSceneUrl({x: 42.2, z: -88.7}, undefined, {exact: true, fly: true}));
+		expect(exactUrl.searchParams.get('x')).toBe('42');
+		expect(exactUrl.searchParams.get('z')).toBe('-89');
+		expect(exactUrl.searchParams.get('exact')).toBe('1');
+		expect(exactUrl.searchParams.get('fly')).toBe('1');
 		expect(realSceneUrl()).toBe(new URL('./campus/?embed=1', document.baseURI).toString());
 	});
 
@@ -144,5 +155,45 @@ describe('realScene', () => {
 			location: {x: 1, z: 2},
 			nonce: 1,
 		})).toEqual({type: 'pixel-campus:enter', x: 1, z: 2});
+
+		expect(realSceneEnterMessage({
+			location: {x: 50.4, z: -120.6},
+			exact: true,
+			fly: true,
+			nonce: 2,
+		})).toEqual({type: 'pixel-campus:enter', x: 50, z: -121, exact: true, fly: true});
+	});
+
+	it('syncs the real scene route hash without corrupting LiveAtlas map hashes', () => {
+		window.history.replaceState({}, '', '/#world;flat;-49,64,-298;1');
+
+		syncRealSceneRoute(true);
+		expect(window.location.hash).toBe('#world;flat;-49,64,-298;1&realscene=1');
+		expect(hasRealSceneRoute()).toBe(true);
+
+		syncRealSceneRoute(false);
+		expect(window.location.hash).toBe('#world;flat;-49,64,-298;1');
+		expect(hasRealSceneRoute()).toBe(false);
+	});
+
+	it('applies and clears ?view=realscene query routes cleanly', () => {
+		const store = useStore();
+		setRealSceneConfig({url: './campus/'});
+		window.history.replaceState({}, '', '/?view=realscene&x=12&z=-34&exact=1&fly=1&name=%E5%9B%BE%E4%B9%A6%E9%A6%86');
+
+		expect(hasRealSceneRoute()).toBe(true);
+		applyRealSceneRoute();
+		expect(store.state.realSceneActive).toBe(true);
+		expect(store.state.realSceneTarget).toMatchObject({
+			location: {x: 12, z: -34},
+			name: '图书馆',
+			exact: true,
+			fly: true,
+		});
+
+		syncRealSceneRoute(false);
+		expect(window.location.search).toBe('');
+		expect(window.location.hash).toBe('');
+		expect(hasRealSceneRoute()).toBe(false);
 	});
 });
