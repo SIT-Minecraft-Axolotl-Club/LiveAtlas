@@ -24,7 +24,10 @@
 			<span>{{ loadingTitle }}</span>
 		</div>
 		<button class="real-scene-return" type="button"
-				:title="returnLabel" :aria-label="returnLabel" @click="exitRealScene">
+				:title="`${returnLabel} (M)`" :aria-label="returnLabel" @click="exitView()">
+			<svg class="real-scene-return__icon" viewBox="0 0 16 16" aria-hidden="true">
+				<path d="M10.5 3.2 5.7 8l4.8 4.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+			</svg>
 			<span>{{ returnLabel }}</span>
 		</button>
 	</div>
@@ -39,7 +42,10 @@ import {
 	createRealSceneTarget,
 	exitRealScene,
 	getRealSceneConfig,
+	LiveAtlasRealSceneLocation,
 	REAL_SCENE_CLOSE_MESSAGE,
+	REAL_SCENE_POSITION_MESSAGE,
+	REAL_SCENE_READY_MESSAGE,
 	realSceneEnterMessage,
 	realSceneOrigin,
 	realSceneUrl
@@ -62,7 +68,13 @@ export default defineComponent({
 			frame = ref<HTMLIFrameElement | null>(null),
 			src = ref(''),
 			loading = ref(false),
-			loaded = ref(false);
+			loaded = ref(false),
+			pendingTarget = ref<LiveAtlasRealSceneTarget | null>(null),
+			lastPosition = ref<LiveAtlasRealSceneLocation | null>(null);
+
+		const exitView = (overridePosition?: LiveAtlasRealSceneLocation | null) => {
+			exitRealScene(overridePosition ?? lastPosition.value);
+		};
 
 		/**
 		 * The viewer shows its own embedded "back to map" button when it detects an iframe. LiveAtlas
@@ -81,16 +93,20 @@ export default defineComponent({
 			}
 		};
 
+		const sendEnterMessage = (sceneTarget: LiveAtlasRealSceneTarget) => {
+			frame.value?.contentWindow?.postMessage(realSceneEnterMessage(sceneTarget), realSceneOrigin());
+		};
+
 		const onLoad = () => {
 			loaded.value = true;
 			loading.value = false;
 
 			hideViewerBackButton();
+			if(pendingTarget.value) {
+				sendEnterMessage(pendingTarget.value);
+				pendingTarget.value = null;
+			}
 			frame.value?.focus();
-		};
-
-		const sendEnterMessage = (sceneTarget: LiveAtlasRealSceneTarget) => {
-			frame.value?.contentWindow?.postMessage(realSceneEnterMessage(sceneTarget), realSceneOrigin());
 		};
 
 		watch([active, target], ([isActive, sceneTarget]) => {
@@ -101,6 +117,8 @@ export default defineComponent({
 			if(!isActive) {
 				loaded.value = false;
 				loading.value = false;
+				pendingTarget.value = null;
+				lastPosition.value = null;
 				src.value = '';
 				return;
 			}
@@ -117,32 +135,75 @@ export default defineComponent({
 				return;
 			}
 
-			const url = realSceneUrl(sceneTarget.location, sceneTarget.name);
+			if(src.value) {
+				//Viewer is still booting: queue the latest teleport target instead of reloading the iframe
+				pendingTarget.value = sceneTarget;
+				return;
+			}
 
-			if(url !== src.value) {
+			const url = realSceneUrl(sceneTarget.location, sceneTarget.name, {
+				exact: sceneTarget.exact,
+				fly: sceneTarget.fly,
+			});
+
+			if(url) {
 				loading.value = true;
 				src.value = url;
 			}
 		}, {immediate: true});
+
+		const parsePosition = (payload: any): LiveAtlasRealSceneLocation | null => {
+			const x = Number(payload?.x),
+				z = Number(payload?.z);
+
+			return Number.isFinite(x) && Number.isFinite(z) ? {x, z} : null;
+		};
 
 		const onMessage = (e: MessageEvent) => {
 			if(!active.value || !frame.value || e.source !== frame.value.contentWindow) {
 				return;
 			}
 
-			if(e.data && typeof e.data === 'object' && e.data.type === REAL_SCENE_CLOSE_MESSAGE) {
-				exitRealScene();
+			if(e.data && typeof e.data === 'object') {
+				if(e.data.type === REAL_SCENE_POSITION_MESSAGE) {
+					const pos = parsePosition(e.data);
+					if(pos) {
+						lastPosition.value = pos;
+					}
+				} else if(e.data.type === REAL_SCENE_CLOSE_MESSAGE) {
+					exitView(parsePosition(e.data));
+				} else if(e.data.type === REAL_SCENE_READY_MESSAGE) {
+					loading.value = false;
+				}
+			}
+		};
+
+		const onKeydown = (e: KeyboardEvent) => {
+			if(!active.value || e.defaultPrevented || e.repeat || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) {
+				return;
+			}
+
+			const el = e.target as HTMLElement | null;
+			if(el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) {
+				return;
+			}
+
+			if(e.code === 'KeyM') {
+				e.preventDefault();
+				exitView();
 			}
 		};
 
 		onMounted(() => {
 			if(enabled) {
 				window.addEventListener('message', onMessage);
+				window.addEventListener('keydown', onKeydown);
 			}
 		});
 
 		onUnmounted(() => {
 			window.removeEventListener('message', onMessage);
+			window.removeEventListener('keydown', onKeydown);
 		});
 
 		return {
@@ -155,13 +216,22 @@ export default defineComponent({
 			loading,
 			loadingTitle,
 			onLoad,
-			exitRealScene
+			exitView
 		};
 	}
 });
 </script>
 
 <style lang="scss" scoped>
+	@keyframes real-scene-fade-in {
+		from {
+			opacity: 0;
+		}
+		to {
+			opacity: 1;
+		}
+	}
+
 	.real-scene-view {
 		position: absolute;
 		z-index: 2000;
@@ -169,7 +239,8 @@ export default defineComponent({
 		right: 0;
 		bottom: 0;
 		left: 0;
-		background-color: #000000;
+		background-color: var(--background-dark);
+		animation: real-scene-fade-in 0.18s ease-out;
 	}
 
 	.real-scene-view__iframe {
@@ -177,7 +248,7 @@ export default defineComponent({
 		width: 100%;
 		height: 100%;
 		border: none;
-		background-color: #000000;
+		background-color: var(--background-dark);
 	}
 
 	.real-scene-view__loading {
@@ -209,34 +280,40 @@ export default defineComponent({
 	.real-scene-return {
 		position: absolute;
 		z-index: 2;
-		top: 1rem;
-		left: 1rem;
+		top: max(1rem, env(safe-area-inset-top));
+		left: max(1rem, env(safe-area-inset-left));
 		display: inline-flex;
 		align-items: center;
+		gap: 0.45rem;
 		min-height: 3.6rem;
-		padding: 0.6rem 1.4rem;
-		background-color: var(--background-base);
-		color: var(--text-base);
+		padding: 0.6rem 1.3rem 0.6rem 1rem;
+		background-color: rgba(18, 18, 18, 0.86);
+		color: var(--text-emphasis);
 		border: 0.1rem solid var(--border-color);
 		border-radius: var(--border-radius);
 		box-shadow: var(--box-shadow);
-		font-family: Raleway, sans-serif;
+		font-family: inherit;
 		font-size: 1.4rem;
 		line-height: 1.8rem;
 		cursor: pointer;
 		text-shadow: var(--text-shadow);
-		transition: background-color 0.2s ease-in, color 0.2s ease-in;
+		transition: background-color 0.2s ease-in, color 0.2s ease-in, border-color 0.2s ease-in;
 		-webkit-tap-highlight-color: transparent;
 
+		.real-scene-return__icon {
+			width: 1.4rem;
+			height: 1.4rem;
+			flex: none;
+		}
 
 		&:hover, &:focus {
 			background-color: var(--background-hover);
 			color: var(--text-emphasis);
 		}
 
-		@media (max-width: 480px) {
+		@media (max-width: 480px), (max-height: 560px) {
 			min-height: 3.2rem;
-			padding: 0.4rem 1rem;
+			padding: 0.4rem 1rem 0.4rem 0.8rem;
 			font-size: 1.3rem;
 		}
 	}

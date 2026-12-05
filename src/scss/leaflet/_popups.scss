@@ -34,6 +34,19 @@
 		word-break: break-word;
 	}
 
+	.MarkerPopup {
+		display: block;
+
+		img {
+			display: block;
+			max-width: 100%;
+			height: auto;
+			margin: 0.4rem 0;
+			border-radius: 0.3rem;
+			background-color: var(--background-dark);
+		}
+	}
+
 	&.leaflet-popup--chat {
 		.leaflet-popup-content {
 			margin: 0.5rem 1rem;
@@ -71,7 +84,7 @@
 		border: 0.1rem solid var(--border-color);
 		border-radius: var(--border-radius);
 		box-shadow: var(--box-shadow);
-		font-family: Raleway, sans-serif;
+		font-family: inherit;
 		font-size: 1.4rem;
 		line-height: 1.8rem;
 		text-align: center;

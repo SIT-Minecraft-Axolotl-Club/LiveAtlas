@@ -25,7 +25,7 @@
 
 <script lang="ts">
 import {defineComponent, computed} from 'vue';
-import {useStore} from "vuex";
+import {useStore} from "@/store";
 import {LiveAtlasMarker, LiveAtlasPathMarker, LiveAtlasPointMarker} from "@/index";
 import {MutationTypes} from "@/store/mutation-types";
 import SvgIcon from "@/components/SvgIcon.vue";
@@ -44,6 +44,10 @@ export default defineComponent({
 			type: String,
 			required: true,
 		},
+		setId: {
+			type: String,
+			required: true,
+		},
 		marker: {
 			type: Object as () => LiveAtlasMarker,
 			required: true
@@ -53,10 +57,6 @@ export default defineComponent({
 	setup(props) {
 		const store = useStore(),
 			messageUnnamed = computed(() => store.state.messages.markersUnnamed),
-			location = computed(() => ({
-				x: Math.round(props.marker.location.x),
-				z: Math.round(props.marker.location.z),
-			})),
 			icon = computed(() => {
 				if('iconUrl' in props.marker) {
 					return (props.marker as LiveAtlasPointMarker).iconUrl;
@@ -89,6 +89,10 @@ export default defineComponent({
 
 				store.commit(MutationTypes.SET_VIEW_TARGET, {
 					location: props.marker.location,
+					marker: {
+						set: props.setId,
+						id: props.id,
+					},
 				});
 			} else {
 				//Areas/lines cannot be teleported to; keep showing the real scene
@@ -100,7 +104,18 @@ export default defineComponent({
 					location: (props.marker as LiveAtlasPathMarker).bounds,
 					options: {
 						padding: [10, 10]
-					}
+					},
+					marker: {
+						set: props.setId,
+						id: props.id,
+					},
+				});
+			}
+
+			if(store.state.ui.smallScreen) {
+				store.commit(MutationTypes.SET_UI_ELEMENT_VISIBILITY, {
+					element: 'markers',
+					state: false,
 				});
 			}
 		}
@@ -110,7 +125,6 @@ export default defineComponent({
 			defaultIcon,
 			messageUnnamed,
 			pan,
-			location,
 		}
 	}
 });

@@ -99,6 +99,18 @@ const createPopup = (options: LiveAtlasPointMarker) => {
 	if (options.popup) {
 		popup.classList.add('MarkerPopup');
 		popup.insertAdjacentHTML('afterbegin', options.popup);
+
+		popup.querySelectorAll('img').forEach(img => {
+			img.loading = 'lazy';
+			img.decoding = 'async';
+		});
+
+		popup.querySelectorAll('a[href]').forEach(link => {
+			if (!link.getAttribute('target')) {
+				link.setAttribute('target', '_blank');
+				link.setAttribute('rel', 'noopener noreferrer');
+			}
+		});
 	}
 
 	if (realSceneConfig && options.location) {

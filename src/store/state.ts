@@ -38,7 +38,9 @@ import {
 	DynmapMarkerUpdate,
 	DynmapTileUpdate
 } from "@/dynmap";
+import {Layer} from "leaflet";
 import LiveAtlasMapDefinition from "@/model/LiveAtlasMapDefinition";
+import LiveAtlasLayerGroup from "@/leaflet/layer/LiveAtlasLayerGroup";
 import {getMessages} from "@/util";
 import {getDefaultPlayerImage} from "@/util/images";
 
@@ -258,4 +260,6 @@ export const state: State = {
 
 export const nonReactiveState = Object.freeze({
 	markers: new Map<string, Map<string, LiveAtlasMarker>>(),
+	markerLayers: new Map<string, Map<string, Layer>>(),
+	markerLayerGroups: new Map<string, LiveAtlasLayerGroup>(),
 });

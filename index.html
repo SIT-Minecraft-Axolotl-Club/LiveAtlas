@@ -12,7 +12,7 @@
     <meta name="theme-color" content="#222222">
     <link rel="manifest" href="/live-atlas/favicons/site.webmanifest">
     <link rel="icon" href="/live-atlas/favicons/favicon.svg">
-    <link rel=”mask-icon” href="/live-atlas/favicons/mask.svg" color="#cccccc">
+    <link rel="mask-icon" href="/live-atlas/favicons/mask.svg" color="#cccccc">
     <link rel="apple-touch-icon" sizes="180x180" href="/live-atlas/favicons/apple-touch-icon.png">
 
     <meta name="keywords" content="minecraft, map, dynamic, liveatlas" />
@@ -188,9 +188,9 @@
 
             // Optional "real scene" view mode, disabled by default.
             // The viewer's static files must be deployed at `url` (relative to this index.html, e.g. ./campus/).
-            // When enabled, a sidebar button switches the map viewport to the viewer, and point marker
-            // popups get a button deep linking to the landmark's x/z coordinates. The only way back is
-            // the "returnLabel" button shown in the top left of the viewport.
+            // When enabled, a sidebar button (or pressing M) switches the map viewport to the viewer,
+            // point marker popups and the right-click menu get an "enter real scene" entry, and the
+            // "returnLabel" button / minimap / M key returns to the 2D map at the latest 3D position.
             // realScene: {
             //     enabled: true,
             //     url: './campus/',
