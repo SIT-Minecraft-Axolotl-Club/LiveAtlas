@@ -125,9 +125,9 @@ export async function loadWorld(THREE, scene, onProgress = () => {}) {
         lastView=[x,z,range,y,camera,mode,detail,view,spareMs];
         if(!stream)return;
         stream.update(...lastView);
-        nearby=mode==='tour'&&y<Math.max(heightAt(x,z),heightAt(x+32,z),heightAt(x-32,z),heightAt(x,z+32),heightAt(x,z-32))+(nearby?72:64);
+        nearby=mode==='tour'&&y<Math.max(heightAt(x,z),heightAt(x+32,z),heightAt(x-32,z),heightAt(x,z+32),heightAt(x,z-32))+(nearby?88:78);
         if(nearby&&!closeScene)loadDetail()?.catch(()=>{});
-        closeScene?.update(x,z,y,nearby,detail,view);
+        closeScene?.update(x,z,y,nearby,detail,view,false);
         uniforms.hasLocalModels.value=mode==='tour'&&!!closeScene?.hasCells
     }
     function toggleDoor(origin,dir,reach,feet){
@@ -135,6 +135,8 @@ export async function loadWorld(THREE, scene, onProgress = () => {}) {
         if(!edits?.length)return false;
         closeScene?.invalidate(edits);return catalog.doors[edits[0][3]][3]?'open':'closed'
     }
+    function aimDoor(origin,dir,reach=5){return store?store.aimDoor(origin,dir,reach):null}
+    function isFluid(x,y,z){return store?store.isFluid(x,y,z):false}
     function setLight(direction,ambient,direct,shadow,night){
         uniforms.lightDirection.value.copy(direction);
         uniforms.skyLight.value.copy(ambient);uniforms.directLight.value.copy(direct);
@@ -162,7 +164,7 @@ export async function loadWorld(THREE, scene, onProgress = () => {}) {
         materials.forEach(m=>m.dispose());['atlas','roofMap','lightMap','shadowMapDay'].forEach(k=>uniforms[k].value?.dispose());
     }
     onProgress(1);
-    return {heightAt,boundaryDistance,update,startStreaming,prepareBody,prepareVisit,toggleDoor,...motion,
+    return {heightAt,boundaryDistance,update,startStreaming,prepareBody,prepareVisit,toggleDoor,aimDoor,isFluid,...motion,
         get transitioning(){return !!stream?.transitioning||!!closeScene?.transitioning},get revision(){return (stream?.revision||0)+(closeScene?.revision||0)},setLight,dispose,bounds:{minX,maxX,minZ,maxZ},polygon,
         mapToWorld:(u,v)=>({x:(u*map.width-map.cx)/map.scale,z:(v*map.height-map.cz)/map.scale}),
         worldToMap:(x,z)=>({u:(x*map.scale+map.cx)/map.width,v:(z*map.scale+map.cz)/map.height})};

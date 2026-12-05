@@ -25,7 +25,7 @@ const fshader=`
 uniform sampler2D detailAtlas,lightMap,shadowMapDay;
 uniform vec3 lightDirection,skyLight,directLight;
 uniform vec4 shadowWeights;
-uniform float floorY,translucent,detailFade;
+uniform float floorY,translucent,detailFade,night;
 varying vec2 vUv,vSurface;varying vec3 vNormal,vWorld;
 varying float vEmission;
 #include <common>
@@ -41,7 +41,11 @@ void main(){
  float sun=max(0.,dot(vNormal,lightDirection))*(1.-shade*.87);
  float ao=localLight.g*smoothstep(-14.,0.,h-localLight.b*255.);
  vec3 lighting=skyLight*(.87+.13*vNormal.y)*(1.-ao*.27)+directLight*sun;
- lighting=max(lighting,vEmission*vec3(1.,.91,.76));
+ if(vEmission>.01){
+  float mcLight=pow(vEmission,1.25);
+  vec3 warmGlow=mcLight*mix(vec3(1.06,.98,.86),vec3(1.30,1.12,.85),night);
+  lighting=max(lighting,warmGlow);
+ }
  gl_FragColor=vec4(pow(max(diffuse.rgb*lighting,vec3(0.)),vec3(2.2)),translucent>.5?diffuse.a:1.);
  #include <fog_fragment>
  #include <colorspace_fragment>
@@ -63,8 +67,12 @@ function templateTexture(T,catalog){
     return tex;
 }
 export function createBlockScene(T,scene,catalog,store,config,uniforms,atlas,mask){
-    const worker=new Worker(asset('block-worker.js'));
-    worker.postMessage({catalog:{states:catalog.states,models:catalog.models,quads:catalog.quads,fluids:catalog.fluids}});
+    const catalogMsg={states:catalog.states,models:catalog.models,quads:catalog.quads,fluids:catalog.fluids};
+    const workers=[0,1].map(()=>{
+        const w=new Worker(asset('block-worker.js'));
+        w.postMessage({catalog:catalogMsg});
+        return {worker:w,busy:false,job:null};
+    });
     const templates=templateTexture(T,catalog);
     const materials=[false,true].map(blend=>new T.ShaderMaterial({
         fog:true,transparent:blend,depthWrite:!blend,side:blend?T.DoubleSide:T.FrontSide,forceSinglePass:true,
@@ -74,8 +82,8 @@ export function createBlockScene(T,scene,catalog,store,config,uniforms,atlas,mas
     }));
     const cells=new Map(),group=new T.Group();group.name='原版近景及室内';scene.add(group);
     const gridWidth=(config.maxX-config.minX)/16,gridDepth=(config.maxZ-config.minZ)/16;
-    let busy=false,ticket=0,job=null,destroyed=false,revision=0,baseX,baseZ,baseBand,baseRadius,wanted=new Map();
-    const visitors=new Map(),fading=new Set(),box=new T.Box3();
+    let ticket=0,destroyed=false,revision=0,baseX,baseZ,baseBand,baseRadius,wanted=new Map();
+    const visitors=new Map(),fading=new Set(),inflight=new Set(),box=new T.Box3();
     let lastViewRevision=-1,lastSort=-Infinity,lastFade=-Infinity;
 
     function setMask(cx,cz,low=0,high=0,alpha=0){
@@ -100,11 +108,12 @@ export function createBlockScene(T,scene,catalog,store,config,uniforms,atlas,mas
         setMask(old.cx,old.cz);fading.delete(k);cells.delete(k);revision++;
     }
     function advance(now){
-        if(!fading.size||now-lastFade<24)return;
+        if(!fading.size||now-lastFade<16)return;
         lastFade=now;
         for(const key of fading){
             const c=cells.get(key);
-            const elapsed=Math.min(1,(now-c.start)/400);
+            if(!c){fading.delete(key);continue;}
+            const elapsed=Math.min(1,(now-c.start)/420);
             const t=elapsed*elapsed*(3-2*elapsed);
             c.fade=c.from+(c.to-c.from)*t;
             const alpha=Math.round(c.fade*255)/255;
@@ -112,56 +121,75 @@ export function createBlockScene(T,scene,catalog,store,config,uniforms,atlas,mas
             setMask(c.cx,c.cz,c.low,c.high,alpha);
             if(elapsed>=1){
                 fading.delete(key);
-                if(c.to===0)remove(key)
+                if(c.to===0)remove(key);
             }
         }
-        revision++
+        revision++;
     }
     function transition(k,c,to,now){
         if(c.to===to)return;
-        c.from=c.fade;c.to=to;c.start=now;fading.add(k)
+        c.from=c.fade;c.to=to;c.start=now;fading.add(k);
     }
     const retry=new Map();
-    async function pump(){
-        if(busy||destroyed)return;
-        const now=performance.now(),available=k=>now>=(retry.get(k)||0);
-        // User edits take precedence while the previous meshes still cover the chunk.
+    async function dispatch(slot){
+        if(slot.busy||destroyed)return;
+        const now=performance.now(),available=k=>!inflight.has(k)&&now>=(retry.get(k)||0);
         const next=[...wanted].find(([k])=>cells.get(k)?.dirty&&available(k)) ||
             [...wanted].find(([k])=>cells.get(k)?.band!==baseBand&&available(k));
         if(!next)return;
         const [key,[cx,cz]]=next,band=baseBand;
         const low=Math.max(catalog.minY,(band-2)*16),high=Math.min(catalog.maxY,(band+3)*16);
-        busy=true;job={key,cx,cz,band,low,high,id:++ticket};
+        slot.busy=true;inflight.add(key);
+        slot.job={key,cx,cz,band,low,high,id:++ticket};
         try{
             const voxels=await store.padded(cx,cz,low,high);
-            if(destroyed||!wanted.has(key)){busy=false;job=null;pump();return;}
-            worker.postMessage({voxels,ticket:job.id},[voxels.buffer]);
-        }catch(error){retry.set(key,now+5000);visitors.get(key)?.reject(error);visitors.delete(key);busy=false;job=null;pump();}
-    }
-    worker.onmessage=({data})=>{
-        if(destroyed||!job||data.ticket!==job.id)return;
-        const {key,cx,cz,band,low,high}=job;
-        if(wanted.has(key)&&baseBand===band&&!job.invalid){
-            const meshes=[geometry(data.solid,cx,cz,low,high,materials[0]),geometry(data.blend,cx,cz,low,high,materials[1])].filter(Boolean);
-            const previous=cells.get(key);
-            const fade=previous?.fade??0;
-            remove(key);
-            const cell={cx,cz,band,low,high,meshes,fade,from:fade,to:fade,start:performance.now(),kept:performance.now()};
-            for(const mesh of meshes)mesh.userData.fade=fade;
-            cells.set(key,cell);setMask(cx,cz,low,high,fade);transition(key,cell,1,cell.start);revision++;
-            visitors.get(key)?.resolve();visitors.delete(key);retry.delete(key);
+            if(destroyed||!wanted.has(key)||slot.job.invalid){
+                inflight.delete(key);slot.busy=false;slot.job=null;pump();return;
+            }
+            const seeds=store.borderLights(cx,cz,low,high);
+            const xfer=seeds?[voxels.buffer,seeds.buffer]:[voxels.buffer];
+            slot.worker.postMessage({voxels,seeds,ticket:slot.job.id},xfer);
+        }catch(error){
+            retry.set(key,now+5000);visitors.get(key)?.reject(error);visitors.delete(key);
+            inflight.delete(key);slot.busy=false;slot.job=null;pump();
         }
-        job=null;busy=false;
-        if(visitors.size)pump();
-        else if(globalThis.requestIdleCallback)requestIdleCallback(pump,{timeout:32});
-        else setTimeout(pump,0);
-    };
+    }
+    function pump(){
+        if(destroyed)return;
+        for(const slot of workers)if(!slot.busy)dispatch(slot);
+    }
+    for(const slot of workers){
+        slot.worker.onmessage=({data})=>{
+            if(destroyed||!slot.job||data.ticket!==slot.job.id)return;
+            const {key,cx,cz,band,low,high,invalid}=slot.job;
+            if(wanted.has(key)&&baseBand===band&&!invalid){
+                const meshes=[geometry(data.solid,cx,cz,low,high,materials[0]),geometry(data.blend,cx,cz,low,high,materials[1])].filter(Boolean);
+                const previous=cells.get(key);
+                const fade=previous?.fade??0;
+                remove(key);
+                const now=performance.now();
+                const cell={cx,cz,band,low,high,meshes,fade,from:fade,to:fade,start:now,kept:now};
+                for(const mesh of meshes)mesh.userData.fade=fade;
+                cells.set(key,cell);setMask(cx,cz,low,high,fade);transition(key,cell,1,now);revision++;
+                visitors.get(key)?.resolve();visitors.delete(key);retry.delete(key);
+            }
+            inflight.delete(key);slot.job=null;slot.busy=false;
+            if(visitors.size)pump();
+            else if(globalThis.requestIdleCallback)requestIdleCallback(pump,{timeout:16});
+            else setTimeout(pump,0);
+        };
+        slot.worker.onerror=()=>{
+            if(slot.job)inflight.delete(slot.job.key);
+            for(const visitor of visitors.values())visitor.reject(Error('附近方块模型加载失败'));
+            visitors.clear();slot.busy=false;slot.job=null;
+        };
+    }
     function update(x,z,y,active,detail=.8,view,immediate=false){
         const now=performance.now();advance(now);
         const cx=Math.floor(x/16),cz=Math.floor(z/16);
         const band=Math.min(catalog.maxY/16-1,Math.max(catalog.minY/16,Math.floor(y/16)));
-        const radius=detail>=1.4?11:detail>=1?9:detail>=.75?8:detail>=.6?6:4;
-        if(!(immediate&&cells.size)&&now-lastSort<180&&cx===baseX&&cz===baseZ&&baseBand===band&&baseRadius===radius&&!!wanted.size===active&&lastViewRevision===(view?.revision??-1)){if(retry.size)pump();return}
+        const radius=detail>=1.4?12:detail>=1?10:detail>=.75?9:detail>=.6?6:4;
+        if(!(immediate&&cells.size)&&now-lastSort<150&&cx===baseX&&cz===baseZ&&baseBand===band&&baseRadius===radius&&!!wanted.size===active&&lastViewRevision===(view?.revision??-1)){if(retry.size)pump();return}
         baseX=cx;baseZ=cz;baseBand=band;baseRadius=radius;lastViewRevision=view?.revision??-1;lastSort=now;
         const items=[],ahead=[];
         if(active){
@@ -172,7 +200,7 @@ export function createBlockScene(T,scene,catalog,store,config,uniforms,atlas,mas
                 box.min.set(xx*16-1,low,zz*16-1);box.max.set(xx*16+17,high,zz*16+17);
                 const row=[xx+','+zz,[xx,zz],dist];
                 if(Math.abs(i)<=1&&Math.abs(j)<=1||view?.current.intersectsBox(box))items.push(row);
-                else if(view?.turning&&view.predicted.intersectsBox(box))ahead.push(row)
+                else if(view?.turning&&view.predicted.intersectsBox(box))ahead.push(row);
             }
         }
         items.sort((a,b)=>a[2]-b[2]);
@@ -181,24 +209,28 @@ export function createBlockScene(T,scene,catalog,store,config,uniforms,atlas,mas
         for(const [key,c] of cells){
             if(!active){if(immediate)remove(key);else transition(key,c,0,now);continue}
             if(wanted.has(key)){c.kept=now;transition(key,c,1,now)}
-            else if(now-c.kept>700)transition(key,c,0,now)
+            else if(now-c.kept>1800)transition(key,c,0,now)
         }
         pump();
     }
     function invalidate(edits){
         const dirty=new Set();
         for(const [x,y,z] of edits)for(const [dx,dz] of [[0,0],[-1,0],[1,0],[0,-1],[0,1]])dirty.add(Math.floor((x+dx)/16)+','+Math.floor((z+dz)/16));
-        for(const k of dirty){if(job?.key===k)job.invalid=true;const cell=cells.get(k);if(cell)cell.dirty=true;retry.delete(k);}pump();
+        for(const k of dirty){
+            for(const slot of workers)if(slot.job?.key===k)slot.job.invalid=true;
+            const cell=cells.get(k);if(cell)cell.dirty=true;retry.delete(k);
+        }
+        pump();
     }
     function readyAt(x,z,y,detail){
         update(x,z,y,true,detail);
         const key=Math.floor(x/16)+','+Math.floor(z/16);
         if(cells.get(key)?.band===baseBand&&!cells.get(key).dirty)return Promise.resolve();
-        return new Promise((resolve,reject)=>{visitors.set(key,{resolve,reject});retry.delete(key);pump()})
+        return new Promise((resolve,reject)=>{visitors.set(key,{resolve,reject});retry.delete(key);pump()});
     }
-    worker.onerror=()=>{for(const visitor of visitors.values())visitor.reject(Error('附近方块模型加载失败'));visitors.clear();busy=false;job=null};
     function dispose(){
-        destroyed=true;worker.terminate();for(const k of cells.keys())remove(k);
+        destroyed=true;for(const slot of workers)slot.worker.terminate();
+        for(const k of cells.keys())remove(k);
         scene.remove(group);materials.forEach(m=>m.dispose());templates.dispose();atlas.dispose();
     }
     return {update,readyAt,invalidate,dispose,get hasCells(){return cells.size>0},get transitioning(){return fading.size>0},get revision(){return revision;}};

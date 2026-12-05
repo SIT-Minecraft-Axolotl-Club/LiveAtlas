@@ -1,7 +1,6 @@
 import * as T from './vendor/three.module.js';
-import {createDaylight,timeText} from './daylight.js';
+import {createDaylight} from './daylight.js';
 import {loadWorld} from './world-render.js';
-import {createWalker} from './walking-avatar.js';
 import {asset} from './assets.js';
 
 const $=id=>document.getElementById(id);
@@ -11,7 +10,7 @@ const SPAWN='south-gate';
 const FALLBACK_WALK=[152.5,-11,287.5,0,-1];
 const BODY={radius:.30,height:1.8,stepHeight:.60};
 
-export async function buildTour({data,settings,progress,notify,sound,onArea,onError}){
+export async function buildTour({data,settings,progress,notify,sound,onError,onReady,onPosition}){
  const canvas=$('view'),renderer=new T.WebGLRenderer({canvas,antialias:false,powerPreference:'high-performance'});
  renderer.outputColorSpace=T.SRGBColorSpace;
  const scene=new T.Scene(),skyColor=new T.Color(0xc6dee2);scene.background=skyColor;scene.fog=new T.Fog(skyColor,550,1800);
@@ -19,72 +18,88 @@ export async function buildTour({data,settings,progress,notify,sound,onArea,onEr
  const hemi=new T.HemisphereLight(0xfff6e5,0x969b8d,2.25),sun=new T.DirectionalLight(0xffecc4,2.25);sun.position.set(-430,790,-360);scene.add(hemi,sun);
  const ground=new T.Mesh(new T.PlaneGeometry(9800,9800),new T.MeshBasicMaterial({color:0xbbc9b1}));ground.rotation.x=-Math.PI/2;ground.position.y=-66;scene.add(ground);
  const world=await loadWorld(T,scene,progress);
- let daylight=null,environmentStarted=false,environmentReady=false,environmentError=false;
+ let daylight=null,environmentStarted=false,environmentReady=false,environmentError=false,readyNotified=false;
  function streamEnvironment(){
   if(!environmentStarted){
    environmentStarted=true;
    createDaylight(scene,hemi,sun,ground,world).then(env=>{
-    daylight=env;daylight.set(settings.time);previousYaw=NaN;daylight.sky.position.copy(cam.position);wake()
+    daylight=env;daylight.set(settings.time,elapsed,false);previousYaw=NaN;daylight.sky.position.copy(cam.position);wake()
    }).catch(()=>{world.setLight(new T.Vector3(-.5,.8,.2),new T.Vector3(.75,.78,.82),new T.Vector3(.52,.46,.35),new T.Vector4(0,0,1,0),0)})
   }
   if(!environmentReady&&!environmentError){
-   environmentReady=true;Promise.resolve(world.startStreaming()).catch(()=>{environmentReady=false;environmentError=true;notify('校园建筑载入失败，返回大厅后可重试')})
+   environmentReady=true;Promise.resolve(world.startStreaming()).catch(()=>{environmentReady=false;environmentError=true;notify('校园建筑载入失败，请刷新重试')})
   }
  }
- const pos=new T.Vector3(),prev=new T.Vector3(),dir=new T.Vector3(),focus=new T.Vector3(),probe=new T.Vector3(),desiredCamera=new T.Vector3();
- const walker=createWalker(T);scene.add(walker.group);
+ const pos=new T.Vector3(),prev=new T.Vector3(),dir=new T.Vector3(),focus=new T.Vector3(),probe=new T.Vector3();
+ const doorOutline=new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry(1,1,1)),new T.LineBasicMaterial({color:0x101010,transparent:true,opacity:.68}));
+ doorOutline.visible=false;doorOutline.renderOrder=8;scene.add(doorOutline);
+ let lastDoorCheck=0,submerged=false,currentFov=66,lastReportedX=NaN,lastReportedZ=NaN,lastReportTime=0;
  function walkFor(point){const walk=data.visits?.[point.id]?.walk;return Array.isArray(walk)&&walk.length>=5?walk:FALLBACK_WALK}
  const spawnWalk=walkFor({id:SPAWN});
  const img=new Image();img.src=asset('assets/world/overhead.webp');const mini=$('minimap'),ctx=mini.getContext('2d');
- let mode='',cameraMode=0,yaw=0,pitch=0,running=false,paused=false,intro=-1,last=0,elapsed=0,uiTime=0,lastArea='',danger=false,lastBoundarySound=-100,stickX=0,stickY=0,frame=0,keys=new Set(),lookTouch=null;
+ let mode='',yaw=0,pitch=0,running=false,paused=false,positioned=false,last=0,elapsed=0,uiTime=0,lastArea='',danger=false,lastBoundarySound=-100,frame=0,keys=new Set(),lookTouch=null,lastLook=null;
  const feet=new T.Vector3(),delta=new T.Vector3();
- let walking=true,grounded=false,crouching=false,vy=0,eyeHeight=1.62,stepDistance=0,stride=0,footfall=0,jumpHeld=false,flightAirborne=false;
+ let walking=true,grounded=false,crouching=false,vy=0,eyeHeight=1.62,stepDistance=0,footfall=0,jumpHeld=false,flightAirborne=false;
  let arrival=0,dragStart=null,lastSpace=-1000;
- // 跳跃/上升按钮：单击跳跃，600ms 内再次点击 = 起飞（切换自由飞行）。
- let jumpTaps=0,jumpTapTimer=0;
- function handleJumpTap(){
-  jumpTaps++;
-  clearTimeout(jumpTapTimer);
-  jumpTapTimer=setTimeout(()=>{jumpTaps=0},600);
-  if(jumpTaps>=2){jumpTaps=0;clearTimeout(jumpTapTimer);if(mode==='tour'&&intro<0&&walking)changeLocomotion()}
+ // 统一的双击空格 / 双击触屏跳跃键逻辑：步行时起飞，飞行时取消飞行并自然落回地面（对齐 Minecraft 创造模式）。
+ function tapSpace(windowMs=340){
+  if(paused||mode!=='tour')return;
+  const now=performance.now();
+  if(now-lastSpace<windowMs){
+   changeLocomotion();
+   jumpHeld=true;
+   lastSpace=-1000;
+  }else lastSpace=now;
  }
  const bodyOptions={...BODY};
  const FLY_BASE=18,FLY_SPRINT=45,FLY_LIFT=16,FLY_MIN_Y=-40,FLY_MAX_Y=320;
- function inputLabels(){
-  $('modeLabel').textContent=(walking?'漫步校园 · 步行 · ':'自由飞行 · ')+(cameraMode?'第三人称':'第一人称');
-  document.body.classList.toggle('is-flying',!walking);
-  $('hintBar').textContent=walking?'WASD 行走　·　空格跳跃　·　R 疾跑　·　Shift 潜行　·　E 开门　·　V 视角　·　F 飞行':'WASD 平移　·　空格上升　·　Shift/C 下降　·　R 加速　·　V 视角　·　F 步行';
-  const pad=$('touchkeys')?.querySelectorAll('button');
-  if(pad&&pad.length===3){pad[0].textContent=walking?'跳':'升';pad[1].textContent=walking?'蹲':'降';pad[2].dataset.key=walking?'KeyR':'ShiftLeft';pad[2].textContent='速'}
-  const toggle=document.querySelector('[data-action="locomotion"]');
-  if(toggle){toggle.setAttribute('aria-pressed',String(!walking));toggle.title=walking?'切换自由飞行（F）':'切换步行（F）'}
+ function reportPosition(force=false){
+  if(!onPosition)return;
+  const rx=Math.round(pos.x),rz=Math.round(pos.z),now=performance.now();
+  if(!force&&(now-lastReportTime<450||Math.hypot(rx-lastReportedX,rz-lastReportedZ)<3))return;
+  lastReportedX=rx;lastReportedZ=rz;lastReportTime=now;
+  onPosition(rx,rz);
  }
- let idleTimer=0,previousYaw=NaN,previousPitch=NaN,lastRevision=-1,lastCameraMode=-1,previousTime=-1;
+ function inputLabels(){
+  $('modeLabel').textContent=walking?'漫步校园 · 步行':'自由飞行';
+  document.body.classList.toggle('is-flying',!walking);
+  const pad=$('touchkeys')?.querySelectorAll('button');
+  if(pad&&pad.length===2){
+   const labels=walking?['跳跃','潜行']:['上升','下降'];
+   pad.forEach((button,index)=>{button.setAttribute('aria-label',labels[index]);button.title=labels[index]});
+  }
+  const toggle=document.querySelector('[data-action="locomotion"]');
+  if(toggle){
+   toggle.setAttribute('aria-pressed',String(!walking));
+   toggle.title=walking?'切换自由飞行（F）':'切换步行（F）';
+   const tip=toggle.querySelector('span');
+   if(tip)tip.textContent=walking?'自由飞行':'切换步行';
+   toggle.dataset.short=walking?'飞行':'步行';
+  }
+  const door=document.querySelector('[data-action="interact"]');
+  if(door)door.disabled=!walking;
+ }
+ let idleTimer=0,previousYaw=NaN,previousPitch=NaN,lastRevision=-1,previousTime=-1;
  let currentRatio=1,lastW=0,lastH=0,lastRange=0,monitorTime=0,monitorFrames=0,adaptive=1;
  let nextFrame=0,spareMs=0,frameCPU=8;
  function config(){const w=canvas.clientWidth||innerWidth,h=canvas.clientHeight||innerHeight;
   const ratio=Math.min(devicePixelRatio,settings.quality==='high'?1.65:1.15)*(settings.quality==='low'?.67:settings.quality==='high'?1:adaptive);
   const resized=w!==lastW||h!==lastH||ratio!==currentRatio;
   if(resized){renderer.setPixelRatio(ratio);renderer.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();lastW=w;lastH=h;currentRatio=ratio}
-  const range=intro>=0?Math.max(settings.distance,2200):settings.distance;
-  if(lastRange!==range){scene.fog.near=range*.47;scene.fog.far=range*1.02;lastRange=range}
+  const range=settings.distance;
+  if(!submerged&&lastRange!==range){scene.fog.near=range*.47;scene.fog.far=range*1.02;lastRange=range}
   world.update(pos.x,pos.z,range,pos.y,cam,mode,settings.quality==='high'?1.55:settings.quality==='low'?.52:adaptive*1.18,spareMs);
   return resized
  }
  function orient(v){yaw=Math.atan2(-v.x,-v.z);pitch=Math.asin(clamp(v.y,-1,1))}
  function vector(){return dir.set(-Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),-Math.cos(yaw)*Math.cos(pitch))}
  function setCamera(){vector();
-  walker.group.visible=mode==='tour'&&walking&&cameraMode===1&&intro<0;
-  if(walker.group.visible){walker.group.position.copy(pos);walker.group.position.y-=eyeHeight;walker.group.rotation.y=yaw;walker.pose(stride,pitch,crouching)}
-  if(cameraMode===0||intro>=0){cam.position.copy(pos);cam.rotation.set(pitch,yaw,0,'YXZ')}
-  else{desiredCamera.copy(pos).addScaledVector(dir,-7);desiredCamera.y+=3;
-   for(let n=1;n<=20;n++){probe.lerpVectors(pos,desiredCamera,n/20);probe.y-=.12;
-    if(!world.bodyClear(probe,{radius:.11,height:.22})){desiredCamera.lerpVectors(pos,desiredCamera,(n-1)/20);break}}
-   cam.position.copy(desiredCamera);cam.lookAt(focus.copy(pos).addScaledVector(dir,18))}
-  if(daylight)daylight.sky.position.copy(cam.position);cam.updateMatrixWorld()
+  cam.position.copy(pos);cam.rotation.set(pitch,yaw,0,'YXZ');
+  if(daylight)daylight.sky.position.copy(cam.position);
+  cam.updateMatrixWorld()
  }
  function begin(){
-  stop();walking=true;crouching=false;grounded=false;vy=0;eyeHeight=1.62;jumpHeld=false;environmentError=false;
+  stop();walking=true;crouching=false;grounded=false;positioned=false;vy=0;eyeHeight=1.62;jumpHeld=false;environmentError=false;
   mode='tour';running=true;paused=false;last=performance.now();lastArea='';uiTime=0;elapsed=0;danger=false;lastBoundarySound=-100;
   $('game').hidden=false;$('cross').hidden=false;inputLabels()
  }
@@ -92,10 +107,10 @@ export async function buildTour({data,settings,progress,notify,sound,onArea,onEr
  function standAt(waypoint,token){
   const [x,y,z,dx,dz]=waypoint,ground=world.heightAt(x,z);
   feet.set(x,Number.isFinite(ground)?ground:y,z);
-  pos.copy(feet);pos.y+=eyeHeight;
+  pos.copy(feet);pos.y+=eyeHeight;positioned=true;
   orient(focus.set(dx||0,0,dz||-1).normalize());
-  grounded=false;vy=0;crouching=false;stride=stepDistance=0;previousYaw=NaN;
-  drawUI();setCamera();config();
+  grounded=false;vy=0;crouching=false;stepDistance=0;previousYaw=NaN;
+  reportPosition(true);drawUI();setCamera();config();
   refineStand(x,y,z,token)
  }
  async function refineStand(x,y,z,token){
@@ -108,33 +123,26 @@ export async function buildTour({data,settings,progress,notify,sound,onArea,onEr
   if(Math.abs(feet.y-height)>.02){feet.set(x,height,z);pos.copy(feet);pos.y+=eyeHeight;grounded=false;vy=0;previousYaw=NaN;wake()}
  }
  function landSpawn(){const token=++arrival;lastArea='';standAt(spawnWalk,token)}
- function spawnEye(){const [x,y,z]=spawnWalk,ground=world.heightAt(x,z);return [x,Number.isFinite(ground)?ground:y,z]}
  async function startTour(point,options={}){
   const fly=Boolean(options.fly);
-  begin();cameraMode=0;
-  if(point){await teleport(point)}
-  else if(settings.intro&&!fly&&!matchMedia('(prefers-reduced-motion: reduce)').matches){intro=0;animateIntro(0);$('skip').hidden=false}
-  else landSpawn();
-  if(fly){setFlying(true,{lift:point?24:18,silent:true})}
+  begin();
+  if(options.exact&&Number.isFinite(options.x)&&Number.isFinite(options.z)){
+   const ok=await teleportExact(options.x,options.z,{fly:options.fly!==false});
+   if(!ok){
+    if(point){await teleport(point)}else landSpawn();
+    if(fly){setFlying(true,{lift:point?24:18})}
+    notify(point?'该位置超出校园实景范围，已传送至最近地标：'+point.name:'该位置超出校园实景范围，已返回默认入口');
+   }
+  }else{
+   if(point){await teleport(point)}
+   else landSpawn();
+   if(fly){setFlying(true,{lift:point?24:18})}
+  }
   startLoop()
- }
- function animateIntro(t){
-  const k=1-Math.pow(1-clamp(t/4.2,0,1),2);
-  const [sx,sy,sz]=spawnEye(),[dx,dz]=[spawnWalk[3]||0,spawnWalk[4]||-1];
-  // 云层下降到南门上空，最后正好停在出生点的视高，避免从高空直接切到地面。
-  pos.set(470-(470-sx)*k,600-(600-sy)*k,360-(360-sz)*k);
-  focus.set(-200+(sx+dx*300+200)*k,23+(sy-23)*k,-245+(sz+dz*300+245)*k);
-  orient(focus.sub(pos).normalize());
-  $('mist').style.opacity=String(Math.pow(1-k,2))
- }
- function endIntro(){
-  if(intro<0)return;
-  intro=-1;$('skip').hidden=true;$('mist').style.opacity='0';
-  landSpawn()
  }
  // 自由飞行：无重力，但保留实体碰撞体积（不能穿墙/穿地形）；仅受校园边界与高度范围约束。
  function setFlying(value,options={}){
-  if(mode!=='tour'||intro>=0)return;
+  if(mode!=='tour')return;
   value=Boolean(value);
   if(value!==walking)return;
   if(value){
@@ -149,12 +157,10 @@ export async function buildTour({data,settings,progress,notify,sound,onArea,onEr
    pos.copy(feet);pos.y+=1.62;
   }
   previousYaw=NaN;inputLabels();drawUI();setCamera();wake();
-  
  }
  function changeLocomotion(){setFlying(walking)}
  async function teleport(p){
   const token=++arrival;
-  intro=-1;$('skip').hidden=true;$('mist').style.opacity='0';
   const waypoint=walkFor(p);
   await world.prepareBody(waypoint[0],waypoint[2]);if(token!==arrival)return;
   let height=null;
@@ -162,13 +168,48 @@ export async function buildTour({data,settings,progress,notify,sound,onArea,onEr
   if(height===null)height=Math.max(world.heightAt(waypoint[0],waypoint[2]),waypoint[1])+.05;
   feet.set(waypoint[0],height,waypoint[2]);
   await world.prepareVisit(feet.x,feet.y+1.62,feet.z);if(token!==arrival)return;
-  pos.copy(feet);pos.y+=1.62;orient(focus.set(waypoint[3],0,waypoint[4]).normalize());
-  eyeHeight=1.62;crouching=false;vy=0;grounded=false;stride=stepDistance=0;
-  inputLabels();previousYaw=NaN;lastArea=p.id;onArea(p);region(p.name);drawUI();setCamera();config()
+  pos.copy(feet);pos.y+=1.62;positioned=true;orient(focus.set(waypoint[3],0,waypoint[4]).normalize());
+  eyeHeight=1.62;crouching=false;vy=0;grounded=false;stepDistance=0;
+  inputLabels();previousYaw=NaN;lastArea=p.id;region(p.name);reportPosition(true);drawUI();setCamera();config()
+ }
+ // 右键地图“进入实景”：直接传送到目标坐标 (x, z) 上空的安全高度并进入自由飞行，避免卡墙或穿模。
+ async function teleportExact(x,z,options={}){
+  if(!Number.isFinite(x)||!Number.isFinite(z)||world.boundaryDistance(x,z)<6)return false;
+  const token=++arrival;
+  const fly=options.fly!==false;
+  await world.prepareBody(x,z);if(token!==arrival)return true;
+  let maxH=-Infinity;
+  for(const dx of [-10,-5,0,5,10]){
+   for(const dz of [-10,-5,0,5,10]){
+    const h=world.heightAt(x+dx,z+dz);
+    if(Number.isFinite(h)&&h>maxH)maxH=h;
+   }
+  }
+  const baseY=Number.isFinite(maxH)?maxH:0;
+  let y=clamp(baseY+18,FLY_MIN_Y+4,FLY_MAX_Y-12);
+  for(let step=0;step<=48;step+=2){
+   probe.set(x,y+step,z);
+   if(world.bodyClear(probe,{height:1.8,radius:.6})){y=probe.y;break}
+  }
+  y=clamp(y,FLY_MIN_Y+2,FLY_MAX_Y-4);
+  await world.prepareVisit(x,y+1.62,z);if(token!==arrival)return true;
+  feet.set(x,y,z);pos.set(x,y+1.62,z);positioned=true;
+  let lookDx=0,lookDz=-1;
+  if(data.landmarks.length){
+   const near=data.landmarks.reduce((a,b)=>((b.x-x)**2+(b.z-z)**2<(a.x-x)**2+(a.z-z)**2?b:a));
+   const dist=Math.hypot(near.x-x,near.z-z);
+   if(dist>12){lookDx=(near.x-x)/dist;lookDz=(near.z-z)/dist}
+  }
+  yaw=Math.atan2(-lookDx,-lookDz);pitch=-.38;
+  walking=!fly;crouching=false;vy=0;grounded=false;eyeHeight=1.62;stepDistance=0;
+  jumpHeld=keys.has('Space');flightAirborne=fly;
+  lastArea='';$('miniPlace').textContent='奉贤校区';checkRegion();
+  inputLabels();previousYaw=NaN;reportPosition(true);drawUI();setCamera();config();
+  return true;
  }
  function region(name){$('miniPlace').textContent=name;$('area').textContent=name;$('area').classList.remove('arrived');void $('area').offsetWidth;$('area').classList.add('arrived')}
  function checkRegion(){if(!data.landmarks.length)return;const near=data.landmarks.reduce((a,b)=>((b.x-pos.x)**2+(b.z-pos.z)**2<(a.x-pos.x)**2+(a.z-pos.z)**2?b:a));
-  if(Math.hypot(near.x-pos.x,near.z-pos.z)<125&&near.id!==lastArea){lastArea=near.id;region(near.name);onArea(near)}}
+  if(Math.hypot(near.x-pos.x,near.z-pos.z)<125&&near.id!==lastArea){lastArea=near.id;region(near.name)}}
  function drawMap(){
   const w=mini.width,h=mini.height;ctx.fillStyle='#667665';ctx.fillRect(0,0,w,h);
   const scale=.39,point=(x,z)=>[(x-pos.x)*scale+w/2,(z-pos.z)*scale+h/2],bounds=world.bounds;
@@ -180,7 +221,7 @@ export async function buildTour({data,settings,progress,notify,sound,onArea,onEr
  function drawUI(){$('perfHud').hidden=!settings.stats;drawMap();$('coordinates').textContent='XYZ  '+[pos.x,pos.y,pos.z].map(Math.round).join('  /  ')}
  function move(dt){
   const axis=(a,b)=>Number(keys.has(a))-Number(keys.has(b));
-  const f=clamp(axis('KeyW','KeyS')-stickY,-1,1),s=clamp(axis('KeyD','KeyA')+stickX,-1,1);
+  const f=clamp(axis('KeyW','KeyS'),-1,1),s=clamp(axis('KeyD','KeyA'),-1,1);
   const turn=axis('ArrowLeft','ArrowRight');yaw+=turn*dt*1.52;
   pitch=clamp(pitch+axis('ArrowUp','ArrowDown')*dt*1.14,-1.32,1.32);
   vector();prev.copy(pos);
@@ -199,7 +240,7 @@ export async function buildTour({data,settings,progress,notify,sound,onArea,onEr
    const moved=world.moveBody(feet,delta,bodyOptions);
    if(moved.ready){grounded=moved.grounded;if(moved.hitY)vy=0;pos.copy(feet);pos.y+=eyeHeight}
    else{vy=0;grounded=false}
-   if(grounded){const traveled=Math.hypot(pos.x-prev.x,pos.z-prev.z);stepDistance+=traveled;stride+=traveled*2.2;
+   if(grounded){const traveled=Math.hypot(pos.x-prev.x,pos.z-prev.z);stepDistance+=traveled;
     if(stepDistance>1.75){stepDistance%=1.75;sound('stone'+(1+(footfall++%3)))}}
    pos.y=Math.min(420,pos.y);
   }else{
@@ -215,7 +256,7 @@ export async function buildTour({data,settings,progress,notify,sound,onArea,onEr
     pos.copy(feet);pos.y+=eyeHeight;pos.y=clamp(pos.y,FLY_MIN_Y,FLY_MAX_Y);
     if(!moved.grounded)flightAirborne=true;
     // 飞行中（离地过）落回地面/方块上时自动切回步行模式；刚在地面按 F 起飞的瞬间不会误触发。
-    if(flightAirborne&&moved.grounded&&lift<=0){setFlying(false,{silent:true});return}
+    if(flightAirborne&&moved.grounded&&lift<=0){setFlying(false);return}
    }
    else{pos.y=clamp(pos.y+delta.y,FLY_MIN_Y,FLY_MAX_Y)}
    vy=0;grounded=false;
@@ -225,9 +266,49 @@ export async function buildTour({data,settings,progress,notify,sound,onArea,onEr
  }
  function stamp(){return (renderer.info.render.triangles/10000).toFixed(1)+' 万三角形　'+renderer.info.render.calls+' 次绘制'}
  function renderSettings(){
-  const changed=daylight?.set(settings.time);document.getElementById('timeValue').textContent=timeText(settings.time);
+  const changed=daylight?.set(settings.time,elapsed,false);
+  if(submerged){scene.fog.color.setHex(0x1f4f7c);scene.fog.near=3;scene.fog.far=44}
   if(running){setCamera();config();renderer.render(scene,cam);lastRevision=world.revision;drawUI()}
   return changed
+ }
+ function updateMinecraftDetails(raw){
+  // Smooth dynamic FOV when sprinting or flight-boosting with R, matching real Minecraft.
+  const moving=keys.has('KeyW')||keys.has('KeyS')||keys.has('KeyA')||keys.has('KeyD');
+  const sprinting=mode==='tour'&&keys.has('KeyR')&&moving;
+  const targetFov=sprinting?73:66;
+  let detailChanged=false;
+  if(Math.abs(currentFov-targetFov)>.05){
+   currentFov+=(targetFov-currentFov)*Math.min(1,raw*9.5);
+   cam.fov=currentFov;cam.updateProjectionMatrix();detailChanged=true;
+  }
+  // Underwater blue overlay & close fog when camera eye dips into water.
+  const inWater=mode==='tour'&&world.isFluid(cam.position.x,cam.position.y,cam.position.z);
+  if(inWater!==submerged){
+   submerged=inWater;
+   if($('underwater'))$('underwater').style.opacity=inWater?'1':'0';
+   if(inWater){scene.fog.color.setHex(0x1f4f7c);scene.fog.near=3;scene.fog.far=44}
+   else{scene.fog.color.copy(scene.background);lastRange=0}
+   detailChanged=true;
+  }
+  // Classic Minecraft black selection outline when aiming crosshair at an interactive door while walking.
+  const now=performance.now();
+  if(mode==='tour'&&walking&&now-lastDoorCheck>85){
+   lastDoorCheck=now;
+   const target=world.aimDoor(pos,dir,5);
+   if(target){
+    const b=target.box;
+    doorOutline.position.set((b[0]+b[3])/2,(b[1]+b[4])/2,(b[2]+b[5])/2);
+    doorOutline.scale.set(b[3]-b[0]+.012,b[4]-b[1]+.012,b[5]-b[2]+.012);
+    doorOutline.visible=true;
+    if($('doorHint')){$('doorHint').hidden=false;$('doorHint').textContent=target.open?'按 E / 右键 关门':'按 E / 右键 开门'}
+   }else{
+    doorOutline.visible=false;
+    if($('doorHint'))$('doorHint').hidden=true;
+   }
+  }else if((mode!=='tour'||!walking)&&doorOutline.visible){
+   doorOutline.visible=false;if($('doorHint'))$('doorHint').hidden=true;
+  }
+  return detailChanged;
  }
  function tick(now){
   if(!running||paused||document.hidden)return;
@@ -236,65 +317,82 @@ export async function buildTour({data,settings,progress,notify,sound,onArea,onEr
   nextFrame=period?(nextFrame>0&&now-nextFrame<period?nextFrame+period:now+period):0;
   const cpuStart=performance.now();
   const raw=Math.max(0,(now-last)/1000);last=now;elapsed+=raw;
-  const idle=mode==='tour'&&intro<0&&grounded&&!keys.size&&!stickX&&!stickY;
-  const changedView=previousYaw!==yaw||previousPitch!==pitch||lastCameraMode!==cameraMode||previousTime!==settings.time;
-  if(!idle){monitorTime+=raw;monitorFrames++;if(monitorTime>1.5){
+  const idle=mode==='tour'&&(!walking||grounded)&&!keys.size;
+  const changedView=previousYaw!==yaw||previousPitch!==pitch||previousTime!==settings.time;
+  if(!idle&&raw<.45){monitorTime+=raw;monitorFrames++;if(monitorTime>1.5){
    const fps=monitorFrames/monitorTime;$('perfHud').textContent=Math.round(fps)+' FPS　平均帧间隔 '+(1000/fps).toFixed(1)+' ms　'+stamp();
    const target=settings.fpsLimit||60;
    spareMs=fps>=target*.92?clamp(1000/target-frameCPU-3,0,8):0;
    if(fps<target*.72)adaptive=Math.max(.5,adaptive-.10);else if(fps>target*.92)adaptive=Math.min(1,adaptive+.025);monitorFrames=monitorTime=0}}
-  if(intro>=0){intro+=raw;animateIntro(intro);if(intro>=4.2)endIntro()}
-  else if(!idle){const activeDt=Math.min(raw,.25),steps=Math.max(1,Math.ceil(activeDt/.035));for(let i=0;i<steps&&!paused;i++)move(activeDt/steps)}
-  const changedDay=daylight?.set(settings.time);$('timeValue').textContent=timeText(settings.time);
+  if(!idle){const activeDt=Math.min(raw,.25),steps=Math.max(1,Math.ceil(activeDt/.035));for(let i=0;i<steps&&!paused;i++)move(activeDt/steps)}
+  const changedDay=daylight?.set(settings.time,elapsed,idle);
+  if(submerged){scene.fog.color.setHex(0x1f4f7c);scene.fog.near=3;scene.fog.far=44}
   if(!idle||changedView)setCamera();
+  const detailChanged=updateMinecraftDetails(raw);
   const resized=config();
-  if(!idle||changedView||changedDay||resized||lastRevision!==world.revision){renderer.render(scene,cam);lastRevision=world.revision}
-  previousYaw=yaw;previousPitch=pitch;lastCameraMode=cameraMode;previousTime=settings.time;
-  if(elapsed>uiTime){if(intro<0)checkRegion();drawUI();uiTime=elapsed+(idle?.5:.12)}
+  if(!idle||changedView||changedDay||detailChanged||resized||lastRevision!==world.revision){renderer.render(scene,cam);lastRevision=world.revision}
+  previousYaw=yaw;previousPitch=pitch;previousTime=settings.time;
+  if(elapsed>uiTime){checkRegion();reportPosition();drawUI();uiTime=elapsed+(idle?.5:.12)}
   if(idle)$('perfHud').textContent='静止 · 按需绘制　'+stamp();
   frameCPU=.92*frameCPU+.08*(performance.now()-cpuStart);
   if(paused)return;
   if(idle&&!world.transitioning)idleTimer=setTimeout(()=>{idleTimer=0;frame=requestAnimationFrame(tick)},155);
   else frame=requestAnimationFrame(tick)
  }
- function wake(){if(!running||paused)return;if(idleTimer){clearTimeout(idleTimer);idleTimer=0;last=performance.now();frame=requestAnimationFrame(tick)}}
- function startLoop(){nextFrame=0;spareMs=0;monitorFrames=monitorTime=0;previousYaw=NaN;lastRevision=-1;last=performance.now();setCamera();config();drawUI();renderer.render(scene,cam);requestAnimationFrame(()=>{if(running)streamEnvironment()});frame=requestAnimationFrame(tick);canvas.focus({preventScroll:true})}
- function pause(value){if(paused===value)return;nextFrame=0;paused=value;if(value&&document.pointerLockElement===canvas)document.exitPointerLock();keys.clear();stickX=stickY=0;lookTouch=null;last=performance.now();clearTimeout(idleTimer);idleTimer=0;cancelAnimationFrame(frame);if(!value&&running){previousYaw=NaN;canvas.focus({preventScroll:true});frame=requestAnimationFrame(tick)}}
- function stop(){arrival++;running=false;clearTimeout(idleTimer);idleTimer=0;cancelAnimationFrame(frame);mode='';intro=-1;keys.clear();$('game').hidden=true;$('skip').hidden=true;$('mist').style.opacity='0';$('danger').style.opacity='0';$('boundary').style.display='none'}
- function changeCamera(){if(mode!=='tour')return;cameraMode=1-cameraMode;wake();inputLabels();notify($('modeLabel').textContent)}
- function interact(){if(mode!=='tour'||intro>=0)return;
+ function wake(){
+  if(!running||paused||document.hidden)return;
+  if(idleTimer){clearTimeout(idleTimer);idleTimer=0;last=performance.now();frame=requestAnimationFrame(tick)}
+ }
+ function resumeLoop(){
+  if(!running||paused||document.hidden)return;
+  clearTimeout(idleTimer);idleTimer=0;cancelAnimationFrame(frame);
+  nextFrame=0;last=performance.now();previousYaw=NaN;
+  frame=requestAnimationFrame(tick);
+ }
+ function clearKeys(){keys.clear();lookTouch=null;lastLook=null;dragStart=null}
+ function startLoop(){nextFrame=0;spareMs=0;monitorFrames=monitorTime=0;previousYaw=NaN;lastRevision=-1;last=performance.now();setCamera();config();drawUI();renderer.render(scene,cam);if(!readyNotified){readyNotified=true;onReady?.()}requestAnimationFrame(()=>{if(running)streamEnvironment()});frame=requestAnimationFrame(tick);canvas.focus({preventScroll:true})}
+ function pause(value){if(paused===value)return;nextFrame=0;paused=value;if(value&&document.pointerLockElement===canvas)document.exitPointerLock();clearKeys();last=performance.now();clearTimeout(idleTimer);idleTimer=0;cancelAnimationFrame(frame);if(!value&&running){previousYaw=NaN;canvas.focus({preventScroll:true});frame=requestAnimationFrame(tick)}}
+ function stop(){arrival++;running=false;doorOutline.visible=false;if($('doorHint'))$('doorHint').hidden=true;submerged=false;if($('underwater'))$('underwater').style.opacity='0';clearTimeout(idleTimer);idleTimer=0;cancelAnimationFrame(frame);mode='';clearKeys();$('game').hidden=true;$('danger').style.opacity='0';$('boundary').style.display='none'}
+ function interact(){if(mode!=='tour')return;
   if(!walking){notify('自由飞行时无法开关门，落地后按 F 切回步行');return}
   feet.copy(pos);feet.y-=eyeHeight;
   const changed=world.toggleDoor(pos,vector(),5,feet);
   if(changed){sound(changed==='closed'?'close1':'open1');previousYaw=NaN;wake()}
   else notify('靠近门，将准星对准门扇后使用')
  }
- function look(dx,dy){if(paused||intro>=0)return;const k=.0024*settings.sensitivity;wake();yaw-=dx*k;pitch=clamp(pitch-dy*k,-1.32,1.32)}
+ function look(dx,dy){if(paused)return;const k=.0024*settings.sensitivity;wake();yaw-=dx*k;pitch=clamp(pitch-dy*k,-1.32,1.32)}
  canvas.addEventListener('contextmenu',e=>{e.preventDefault();if(!paused)interact()});
  canvas.addEventListener('pointerdown',e=>{if(!running||paused||e.button!==0)return;canvas.focus();wake();
-  if(document.pointerLockElement===canvas)return;
-  dragStart={x:e.clientX,y:e.clientY};lookTouch=e.pointerId;canvas.setPointerCapture(e.pointerId)});
- canvas.addEventListener('pointermove',e=>{if(e.pointerId===lookTouch&&document.pointerLockElement!==canvas)look(e.movementX,e.movementY)});
- canvas.addEventListener('pointerup',e=>{if(e.pointerType==='mouse'&&dragStart&&Math.hypot(e.clientX-dragStart.x,e.clientY-dragStart.y)<4){try{canvas.requestPointerLock?.()?.catch(()=>{})}catch{}}dragStart=null});
+  if(document.pointerLockElement===canvas||lookTouch!==null)return;
+  dragStart={x:e.clientX,y:e.clientY};lastLook={x:e.clientX,y:e.clientY};lookTouch=e.pointerId;try{canvas.setPointerCapture(e.pointerId)}catch{}});
+ canvas.addEventListener('pointermove',e=>{if(e.pointerId===lookTouch&&document.pointerLockElement!==canvas){
+  const dx=lastLook?e.clientX-lastLook.x:e.movementX,dy=lastLook?e.clientY-lastLook.y:e.movementY;
+  lastLook={x:e.clientX,y:e.clientY};look(dx,dy)}});
+ const endLook=e=>{if(e.pointerId===lookTouch){lookTouch=null;lastLook=null}};
+ canvas.addEventListener('pointerup',e=>{if(e.pointerType==='mouse'&&dragStart&&Math.hypot(e.clientX-dragStart.x,e.clientY-dragStart.y)<4){try{canvas.requestPointerLock?.()?.catch(()=>{})}catch{}}dragStart=null;endLook(e)});
+ canvas.addEventListener('pointercancel',endLook);
  document.addEventListener('mousemove',e=>{if(document.pointerLockElement===canvas)look(e.movementX,e.movementY)});
- canvas.addEventListener('lostpointercapture',()=>lookTouch=null);
- // 移动端使用基岩版十字键（#stick 内的 data-key 按钮），方向输入由下面的按键处理统一接管。
+ canvas.addEventListener('lostpointercapture',()=>{lookTouch=null;lastLook=null});
+ // 切走标签页不会触发暂停，切回标签页时自动恢复渲染循环并清理残留按键。
+ document.addEventListener('visibilitychange',()=>{
+  if(document.hidden){clearKeys()}
+  else if(running&&!paused){resumeLoop()}
+ });
+ // 移动端基岩版十字键与右侧动作按钮。
  document.querySelectorAll('[data-key]').forEach(b=>{
-  const release=()=>pressKey(b.dataset.key,false);
-  b.onpointerdown=e=>{try{b.setPointerCapture(e.pointerId)}catch{};
-   if(b.dataset.key==='Space')handleJumpTap();
-   pressKey(b.dataset.key,true);wake()};
-  b.onpointerup=release;b.onpointercancel=release;b.onlostpointercapture=release;
+  let heldPointer=null;
+  const release=e=>{if(e&&heldPointer!==null&&e.pointerId!==undefined&&e.pointerId!==heldPointer)return;heldPointer=null;pressKey(b.dataset.key,false)};
+  b.onpointerdown=e=>{e.preventDefault();heldPointer=e.pointerId;try{b.setPointerCapture(e.pointerId)}catch{};
+   if(b.dataset.key==='Space')tapSpace(520);
+   pressKey(b.dataset.key,true,false);wake()};
+  b.onpointerup=release;b.onpointercancel=release;b.onlostpointercapture=()=>release();
  });
  canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();stop();onError('图形设备暂时不可用，请刷新后重新进入。')});
-  function pressKey(code,down){
+ function pressKey(code,down,allowDoubleTap=true){
   if(paused)return;
-  if(down&&code==='Space'&&!keys.has(code)&&mode==='tour'&&intro<0){
-   const now=performance.now();
-   if(now-lastSpace<400){if(walking)changeLocomotion();lastSpace=-1000}else lastSpace=now
-  }
+  if(down&&allowDoubleTap&&code==='Space'&&!keys.has(code))tapSpace(340);
   if(down)keys.add(code);else keys.delete(code);
   wake()
  }
- return {world,renderSettings,startTour,teleport,interact,pause,stop,changeCamera,changeLocomotion,setFlying,skip:()=>{if(intro>=0)endIntro()},get intro(){return intro>=0},get mode(){return mode},get flying(){return !walking},get position(){return pos},get pressed(){return keys.size},key:pressKey}
+ return {world,renderSettings,startTour,teleport,teleportExact,interact,pause,stop,clearKeys,changeLocomotion,setFlying,get mode(){return mode},get flying(){return !walking},get positioned(){return positioned},get position(){return pos},get pressed(){return keys.size},key:pressKey}
 }
