@@ -1,117 +1,130 @@
-# LiveAtlas [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE) [![Discord](https://img.shields.io/discord/390942438061113344?color=8C9CFE&label=discord&logo=discord&logoColor=white)](https://discord.gg/DBduB9qyv3) [![GitHub Workflow Status](https://img.shields.io/github/actions/workflow/status/JLyne/LiveAtlas/main.yml?branch=master)](https://github.com/JLyne/LiveAtlas/actions)
+# LiveAtlas · 上应大 Minecraft 社特别版
 
+> 基于 [JLyne/LiveAtlas](https://github.com/JLyne/LiveAtlas) 的定制分支，线上站点：**https://map.sitmc.club**
 
-A map frontend built with [Vue.js](https://github.com/vuejs/vue) and Typescript. Supports [Dynmap](https://github.com/webbukkit/dynmap), [Squaremap](https://github.com/jpenilla/squaremap), [Pl3xmap](https://github.com/NeumimTo/Pl3xMap) and [Overviewer](https://github.com/overviewer/Minecraft-Overviewer).
+这是**上海应用技术大学 Minecraft 六角恐龙社（SIT-Minecraft）**维护的 LiveAtlas 分支。
+在保留上游「Dynmap / Squaremap / Pl3xmap / Overviewer 现代前端」能力的基础上，加入了像素校园
+**实景漫游**、2D ↔ 3D 联动、微信/QQ 内置浏览器引导遮罩，以及配套的实景资源导出流程。
 
-![A LiveAtlas screenshot](https://minecraft.rtgame.co.uk/liveatlas/liveatlas8.png)
+| 入口 | 地址 |
+| --- | --- |
+| 2D / 3D 地图 | https://map.sitmc.club/ |
+| 实景漫游（独立访问） | https://map.sitmc.club/campus/ |
+| 实景资源导出器 | https://github.com/SIT-Minecraft-Axolotl-Club/Campus-Export |
+| 上游项目 | https://github.com/JLyne/LiveAtlas |
 
-LiveAtlas is an alternative frontend which aims to provide a more modern interface and improved performance for busy maps. LiveAtlas is a drop-in replacement for Dynmap; Squaremap, Pl3xmap and Overviewer maps are supported with some additional configuration.
+> 仓库里的 `pixel-campus/` 只包含实景**运行时**（Three.js 行走/飞行、地图、传送）。
+> 3D 校园模型、地标坐标等保密数据不入库（见 `.gitignore`），由 Campus-Export 从存档烘焙后单独部署。
 
-Development is ongoing, but the major features of each map plugin are supported.
+## 和上游的差异
 
-You can see it in action [here](https://minecraft.rtgame.co.uk/map/build)
+| 能力 | 上游 LiveAtlas | 本分支 |
+| --- | --- | --- |
+| 地图视图 | 平面 / 立体 | **+ 实景漫游**（iframe 占满地图视口，不进弹层） |
+| 实景入口 | — | 侧栏按钮、地标弹窗「进入实景」、右键菜单「进入实景」 |
+| 2D ↔ 3D 联动 | — | `M` 键双向切换；返回时 2D 地图居中到最新 3D 坐标 |
+| 右键空降 | — | `exact=1&fly=1` 在点击坐标上空安全飞行（碰撞校验，越界回退到最近地标） |
+| 移动端 | 基础适配 | 实景横屏门禁、触屏摇杆 / 动作键、双击跳跃键起飞 |
+| 微信 / QQ 打开 | 直接进地图（WebView 里拖不动、WebGL 失败） | **引导遮罩**：显示「请在浏览器中打开」，可复制链接或继续访问 |
+| 实景数据 | — | 由 [Campus-Export](https://github.com/SIT-Minecraft-Axolotl-Club/Campus-Export) 烘焙成 `assets/world` + 地标 + 落点 |
+| 部署 | 任意静态托管 | 组合部署：`index.html` + `live-atlas/` + `campus/`（见 [DEPLOY.md](DEPLOY.md)） |
 
-## Supported map features
-[See the wiki](https://github.com/JLyne/LiveAtlas/wiki/Supported-Maps-and-Features)
+## 目录
 
-## Supported Browsers
-- Chrome 66+
-- Edge 80+
-- Firefox 60+
-- Opera 53+
-- Safari 11.1+
-
-IE is not supported
-
-## Download
-LiveAtlas is available on [SpigotMC](https://www.spigotmc.org/resources/liveatlas-a-dynmap-frontend-for-the-modern-web.86939/), [Polymart](https://polymart.org/resource/liveatlas-alternative-map-ui.1977) and [MCMarket](https://www.mc-market.org/resources/22740/)
-
-Dev builds are available in [Github actions](https://github.com/JLyne/LiveAtlas/actions/workflows/main.yml)
-
-## Installation
-[See the wiki](https://github.com/JLyne/LiveAtlas/wiki/Installation)
-
-## Customisation
-The index.html file can be edited to add custom favicons, styles or analytics, just like the map plugins original UIs. All LiveAtlas messages can also be modified here for translation purposes.
-You are also free to build LiveAtlas yourself to make further changes.
-
-## Real scene integration
-LiveAtlas can optionally embed an external static "real scene" viewer (such as a pixel-art campus walking tour) as a **third view mode** next to the regular flat/isometric map views. The integration is **disabled by default**: without a `realScene` configuration entry, LiveAtlas behaves exactly as before.
-
-Add a `realScene` object to `window.liveAtlasConfig` in `index.html`:
-
-```js
-window.liveAtlasConfig = {
-    // ... servers/messages/ui as usual ...
-    realScene: {
-        enabled: true,                 // Optional, defaults to true when url is set
-        url: './campus/',              // Path/URL of the viewer, resolved against document.baseURI
-        label: '实景漫游',              // View title, defaults to 'Real scene'
-        controlLabel: '实景漫游',       // Sidebar button label, defaults to label
-        markerLabel: '进入实景',         // Marker popup button label, defaults to label
-        returnLabel: '返回地图'          // "Back to map" button label, defaults to 'Back to map'
-    }
-};
+```text
+src/                      Vue 3 + TypeScript 地图前端
+  util/realScene.ts       realScene 配置、URL/路由、postMessage 协议
+  components/map/RealSceneView.vue   实景视图（iframe、加载、返回、M 键）
+pixel-campus/             实景运行时（纯静态、零依赖；数据目录不入库）
+deploy/index.template.html  线上定制入口（中文文案/主题/遮罩）
+scripts/build-deploy.mjs  组装可上传目录（前端 + campus + 模板）
+preview/                  本地预览：mock Dynmap + 真瓦片代理 + 端到端验收脚本
+DEPLOY.md                 构建、上传、回滚手册
 ```
 
-| Option | Default | Description |
-| --- | --- | --- |
-| `enabled` | `true` (when `url` is set) | Set to `false` to disable the feature even if a `url` is configured |
-| `url` | none | Required. Path or URL of the viewer. Relative paths are resolved against `document.baseURI` |
-| `label` | `'Real scene'` | View title, used for the loading state and the iframe title |
-| `controlLabel` | value of `label` | Label/tooltip used by the sidebar button |
-| `markerLabel` | value of `label` | Label used by the "enter real scene" button in point marker popups |
-| `returnLabel` | `'Back to map'` | Label of the floating "back to map" button shown in the real scene view |
+## 快速开始
 
-Deployment:
+前置：Node 18+；仓库自带 Yarn 4 离线缓存，无需联网安装依赖。
 
-- Build LiveAtlas as usual and copy the viewer's static files (its `index.html`, JS, CSS, assets...) into a directory next to the deployed LiveAtlas `index.html`, e.g. `dist/campus/` for `url: './campus/'`.
-- No server-side changes are required; the viewer is loaded in an iframe and is expected to run entirely client-side.
+```powershell
+node .yarn/releases/yarn-4.0.2.cjs install --immutable
+node .yarn/releases/yarn-4.0.2.cjs serve          # 开发服务器
+```
 
-Behaviour when enabled:
+构建部署产物（**不要用 `yarn build`**，它还包含本机不需要的 Maven 插件打包）：
 
-- Entry points:
-  - a "real scene" button in the sidebar button row, to the left of the maps button (order: real scene, maps, markers, players). Clicking it (or pressing `M` on the 2D map) switches the map viewport to the real scene view mode, entering at the current map centre;
-  - an "enter real scene" button at the top of every point marker popup that has a location (visible without scrolling), deep linking to the marker's location and name;
-  - an "enter real scene" item in the map right-click context menu that spawns directly above the clicked `(x, z)` coordinate in safe collision-checked free flight (`exact=1&fly=1`, falling back to the nearest landmark when outside the campus bounds).
-- Entering the view mode always deep links straight into the 3D tour. If no target is available the current map centre (or the world centre) is used as a fallback.
-- The view mode owns the full map viewport: the LiveAtlas sidebar and Leaflet controls are hidden while active. The iframe fills the viewport and is destroyed when leaving the view mode (freeing WebGL/animation resources). Returning via the top-left "back to map" button, clicking the minimap, or pressing `M` automatically pans the 2D map to the visitor's latest 3D `(x, z)` coordinates.
-- The URL hash preserves the LiveAtlas map segment verbatim while syncing `&realscene=1` (also supporting `?view=realscene` / `#realscene` deep links).
-- Deep links use the viewer URL with the following query parameters (existing query parameters in `url` are preserved):
-  - `x` and `z`: the marker's block coordinates, rounded to integers.
-  - `name`: the marker's tooltip/label (only included when the marker has one).
-  - `exact=1` & `fly=1`: optional flags used by right-click map entry to spawn directly above `(x, z)` in safe free flight rather than snapping to the nearest landmark.
+```powershell
+node .yarn/releases/yarn-4.0.2.cjs vite build --out-dir dist
+node scripts/build-deploy.mjs --dist=dist --campus=pixel-campus --out=deploy/site
+```
 
-  For example: `campus/?x=128&z=-64&name=图书馆` (nearest landmark walk point) or `campus/?x=128&z=-64&exact=1&fly=1` (safe aerial spawn directly above the coordinate).
-- Embedded messaging protocol:
-  - Viewer → LiveAtlas:
-    - `{type: 'pixel-campus:ready'}` — dismisses the host loading overlay as soon as the first 3D frame renders.
-    - `{type: 'pixel-campus:position', x: 128, z: -64}` — reports the visitor's latest 3D coordinates so returning to the 2D map centers there.
-    - `{type: 'pixel-campus:close', x?: 128, z?: -64}` — requests leaving the real scene view (and optionally supplies final coordinates).
-  - LiveAtlas → Viewer:
-    - `{type: 'pixel-campus:enter', x: 128, z: -64, name: '图书馆'}` — teleports an already running viewer in place without reloading it.
-  (messages received by LiveAtlas are only accepted when their source is the real scene iframe).
+本地验收：
 
-### Deployment for map.sitmc.club
+```powershell
+$env:PREVIEW_ROOT="deploy/site"; $env:CAMPUS_DIR="deploy/site/campus"; $env:PORT="8123"
+node preview/server.mjs        # 另一个终端：
+node preview/check.mjs               # 地图 + 实景联动（headless Chrome）
+node preview/check-browser-guard.mjs # 微信/QQ 遮罩
+```
 
-This checkout is also used to deploy the Shanghai Institute of Technology campus map. The deployed site combines the
-LiveAtlas frontend with the pixel-campus real scene viewer bundled in `pixel-campus/` and served from `./campus/`.
-The viewer supports walking and collision-aware free flight (`F` toggles, `?fly=1` deep links straight into flight), and
-is responsive for mobile/tablet use. See [DEPLOY.md](DEPLOY.md) for the build, upload and verification steps
-(`node scripts/build-deploy.mjs`, `node preview/server.mjs`, `node preview/check.mjs`).
+完整说明见 [DEPLOY.md](DEPLOY.md)。
 
-## Building
-This repository uses [yarn zero-installs](https://yarnpkg.com/features/zero-installs), so all dependencies are provided without installing. You can run `yarn run serve` to start a local dev server, or `yarn run build` to build LiveAtlas.
+## 实景视图配置
 
-## Support
-If you find a bug, please create an issue with as must detail as possible. I'm working on this in my spare time, so fixes are on a best effort basis, but I'll eventually find time for them.
+在 `index.html`（或 `deploy/index.template.html`）的 `window.liveAtlasConfig` 里加 `realScene`，
+不配置时行为与上游完全一致：
 
-Please do not contact the Dynmap, Squaremap, Pl3xmap or Overviewer teams regarding any issue with LiveAtlas. They will be very upset.
+```js
+realScene: {
+    enabled: true,
+    url: './campus/',
+    label: '实景漫游',
+    controlLabel: '实景漫游',
+    markerLabel: '进入实景',
+    returnLabel: '返回地图'
+}
+```
 
-## Donate
-If you appreciate my work, feel free to:
+深链参数：`?x=&z=&name=`（最近地标）、`?exact=1&fly=1`（上空精准飞行）、`?embed=1`（iframe 内嵌）。
+嵌入协议：实景 → 宿主 `pixel-campus:ready / position / close`；宿主 → 实景 `pixel-campus:enter`。
+细节见 [`pixel-campus/NOTES.md`](pixel-campus/NOTES.md)。
 
-<a href='https://ko-fi.com/jlyne' target='_blank'><img height='35' style='border:0px;height:46px;' src='https://az743702.vo.msecnd.net/cdn/kofi3.png?v=0' border='0' alt='Buy Me a Coffee at ko-fi.com' /></a>
-___
-  
-Cross-browser testing provided by [Browserstack](http://browserstack.com/).
+## 换一张实景地图
+
+实景数据（体素世界、材质图集、地标、步行落点）由独立仓库 **Campus-Export** 从 Java 存档烘焙：
+
+1. 打开 Campus-Export 的 exe（或源码跑 `python app.py`），上传世界 zip，框选范围，粘贴 Dynmap 的
+   `marker_*.json`，生成 `*-campus-assets.zip`；
+2. 解压，把 `assets/` 覆盖到 `pixel-campus/assets/`（线上直接覆盖 `campus/assets/`）；
+3. `node scripts/build-deploy.mjs ...` 重新打包；
+4. 上传 `index.html` + `campus/**`（前端没改就不用动 `live-atlas/assets/`）。
+
+工具用法与版本支持（1.18–26.3 存档、内置 26.3 材质）见 Campus-Export 的 README。
+
+## 微信 / QQ 内置浏览器遮罩
+
+入口页内置一层「请在浏览器中打开」的遮罩（`index.html` 与 `deploy/index.template.html` 各一段，
+`browser-guard:start` … `browser-guard:end`，纯内联、不额外发请求）：
+
+- 判定：微信（含 Windows/Mac 客户端）、企业微信、QQ 客户端内置浏览器；UA 被改写时用
+  `WeixinJSBridge` 兜底。桌面浏览器与手机系统浏览器不受影响，也不会多一次跳转；
+- 交互：显示当前地址、复制链接（Clipboard API → `execCommand` → 长按手动复制）、
+  「仍然继续访问」（本会话不再拦）；
+- 开关：`?browser-guard=on|off|debug`，或 `window.liveAtlasConfig.ui.browserGuard = false`；
+- 验证：`node preview/check-browser-guard.mjs`。
+
+## 支持的后端与浏览器
+
+- 地图后端：Dynmap（本站使用）、Squaremap、Pl3xmap、Overviewer，能力差异见
+  [上游 wiki](https://github.com/JLyne/LiveAtlas/wiki/Supported-Maps-and-Features)；
+- 浏览器：Chrome 66+ / Edge 80+ / Firefox 60+ / Opera 53+ / Safari 11.1+（不支持 IE）。
+  实景视图需要 WebGL2。
+
+## 许可与数据
+
+- 代码沿用上游 **Apache-2.0**，版权归 [James Lyne](https://github.com/JLyne) 及贡献者；
+  本分支的定制部分同样以 Apache-2.0 发布。
+- `pixel-campus/` 的运行时来自社团自己的「像素上应」工程；3D 模型、地标坐标、校园总平面图
+  等数据**不在本仓库**，部署时从私有目录构建。
+- 上游支持渠道见 [JLyne/LiveAtlas](https://github.com/JLyne/LiveAtlas)；
+  本分支的问题请提到本仓库的 issue。
