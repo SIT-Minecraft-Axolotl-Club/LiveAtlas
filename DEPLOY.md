@@ -100,6 +100,47 @@ location /live-atlas/assets/ {
 > 追加 `Content-Encoding: gzip`，浏览器会透明解压一次，前端仍能正确处理。最稳妥是给
 > `location ~* \.gz$ { gzip off; }`。
 
+## 微信 / QQ 内置浏览器引导遮罩
+
+站点主要在 QQ 群、微信群里分享，而这两个 App 的内置浏览器打不开、也拖不动 Leaflet 地图
+（实景漫游的 WebGL 同样不行）。因此入口页内置了一层「请在浏览器中打开」的遮罩：
+
+- 位置：`index.html`（vite 构建用）和 `deploy/index.template.html`（线上入口）里
+  `browser-guard:start` … `browser-guard:end` 之间的两段（`<head>` 内一段 UA 判定 + 样式，
+  `<body>` 开头一段标记 + 交互脚本）。纯内联，不依赖构建产物、不额外发请求；两处内容必须
+  保持一致，改的时候整段复制过去；
+- 判定：微信（含 Windows / Mac 客户端）、企业微信、QQ 客户端内置浏览器里出现
+  （`MicroMessenger`、`wxwork`、UA 中的 `QQ/x.y.z`，QQ 只在手机 UA 上拦）。独立 QQ 浏览器
+  UA 里只有 `MQQBrowser`，桌面浏览器和手机系统浏览器都不会被拦，也不会多一次跳转；UA 被
+  改写时用 `WeixinJSBridge` / `WeixinJSBridgeReady` 兜底识别微信；
+- 交互：实时显示当前地址，提供「复制链接」（优先 Clipboard API，失败退回 `execCommand`，
+  再失败可长按网址手动复制）和「仍然继续访问」；点过继续后本次会话（sessionStorage）内不再
+  拦截，误点也不会被困住；
+- 遮罩出现时 `#splash` 隐藏、`#app` 只做 `visibility: hidden`（保留布局尺寸），点「仍然继续
+  访问」后派发 `resize`，地图会重新测量尺寸。
+
+临时开关（预览 / 排障用）：
+
+| 方式 | 作用 |
+| --- | --- |
+| 链接加 `?browser-guard=on` | 强制显示（桌面截图、预览用） |
+| 链接加 `?browser-guard=off` | 本次访问强制关闭 |
+| 链接加 `?browser-guard=debug` | 强制显示，并把 UA / 判定结果打印在遮罩里（排查「为什么没弹」时用） |
+| `window.liveAtlasConfig.ui.browserGuard = false` | 整站关闭（加在 index.html 的配置里即可） |
+
+微信 X5 对 HTML 缓存比较顽固，换版本后没生效时先怀疑缓存：用没访问过的地址（例如加
+`?v=2`）打开一次，或在「微信 → 设置 → 通用 → 存储空间 → 清理缓存」清一次。线上 nginx 建议
+让入口页不过期，免得用户长期看到旧版本：
+
+```nginx
+location = /index.html {
+    add_header Cache-Control "no-cache";
+}
+```
+
+`vite build` 和 `build-deploy.mjs` 不需要额外配置（遮罩是内联的，构建会原样带过去）。验证方式
+见下一节。
+
 ## 本地预览与验收
 
 `preview/server.mjs` 会用本地 mock 的 Dynmap 配置 + 真实瓦片（反向代理并缓存到
@@ -127,6 +168,11 @@ node preview/check.mjs
    移动端（390x844）hotbar 贴底居中、摇杆 112px 圆形、动作键仅「跳/蹲（升/降）」两枚圆形按钮；
 6. 独立访问 `campus/?place=library`、`campus/?place=library&fly=1` 深链正常，双页面无控制台错误，
    UI 中不存在鞘翅/竞速残留文案。
+
+微信 / QQ 遮罩由 `node preview/check-browser-guard.mjs` 单独验证（同样先起
+`preview/server.mjs`）：用 headless Chrome 分别以手机微信 / 电脑版微信 / QQ / 桌面浏览器 /
+`?browser-guard=debug` 打开页面，断言遮罩是否出现、文案、复制与「仍然继续访问」按钮，以及
+桌面 UA 下地图仍能正常启动；截图输出到 `preview/shots/browser-guard-*.png`。`check.mjs` 保持不变。
 
 ## 回滚
 
