@@ -13,22 +13,6 @@
 | 实景资源导出器 | https://github.com/SIT-Minecraft-Axolotl-Club/Campus-Export |
 | 上游项目 | https://github.com/JLyne/LiveAtlas |
 
-> 仓库里的 `pixel-campus/` 只包含实景**运行时**（Three.js 行走/飞行、地图、传送）。
-> 3D 校园模型、地标坐标等保密数据不入库（见 `.gitignore`），由 Campus-Export 从存档烘焙后单独部署。
-
-## 和上游的差异
-
-| 能力 | 上游 LiveAtlas | 本分支 |
-| --- | --- | --- |
-| 地图视图 | 平面 / 立体 | **+ 实景漫游**（iframe 占满地图视口，不进弹层） |
-| 实景入口 | — | 侧栏按钮、地标弹窗「进入实景」、右键菜单「进入实景」 |
-| 2D ↔ 3D 联动 | — | `M` 键双向切换；返回时 2D 地图居中到最新 3D 坐标 |
-| 右键空降 | — | `exact=1&fly=1` 在点击坐标上空安全飞行（碰撞校验，越界回退到最近地标） |
-| 移动端 | 基础适配 | 实景横屏门禁、触屏摇杆 / 动作键、双击跳跃键起飞 |
-| 微信 / QQ 打开 | 直接进地图（WebView 里拖不动、WebGL 失败） | **引导遮罩**：显示「请在浏览器中打开」，可复制链接或继续访问 |
-| 实景数据 | — | 由 [Campus-Export](https://github.com/SIT-Minecraft-Axolotl-Club/Campus-Export) 烘焙成 `assets/world` + 地标 + 落点 |
-| 部署 | 任意静态托管 | 组合部署：`index.html` + `live-atlas/` + `campus/`（见 [DEPLOY.md](DEPLOY.md)） |
-
 ## 目录
 
 ```text
