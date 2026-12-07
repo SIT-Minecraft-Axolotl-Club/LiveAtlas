@@ -89,6 +89,10 @@ interface LiveAtlasMapViewTarget {
 	map?: string;
 	zoom?: number;
 	options?: FitBoundsOptions;
+	marker?: {
+		set: string;
+		id: string;
+	};
 }
 
 interface LiveAtlasGlobalConfig {
@@ -114,6 +118,8 @@ interface LiveAtlasRealSceneTarget {
 		z: number;
 	};
 	name?: string;
+	exact?: boolean;
+	fly?: boolean;
 	nonce: number;
 }
 

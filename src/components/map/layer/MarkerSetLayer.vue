@@ -22,6 +22,7 @@
 import {defineComponent, computed, onMounted, onUnmounted, watch} from "vue";
 import {LiveAtlasMarkerSet} from "@/index";
 import {useStore} from "@/store";
+import {nonReactiveState} from "@/store/state";
 import LiveAtlasLeafletMap from "@/leaflet/LiveAtlasLeafletMap";
 import LiveAtlasLayerGroup from "@/leaflet/layer/LiveAtlasLayerGroup";
 import MapMarkers from "@/components/map/marker/MapMarkers.vue";
@@ -75,6 +76,8 @@ export default defineComponent({
 		}, {deep: true});
 
 		onMounted(() => {
+			nonReactiveState.markerLayerGroups.set(props.markerSet.id, layerGroup);
+
 			if(props.markerSet.hidden) {
 				props.leaflet.getLayerManager()
 					.addHiddenLayer(layerGroup, props.markerSet.label, props.markerSet.priority);
@@ -84,7 +87,13 @@ export default defineComponent({
 			}
 		});
 
-		onUnmounted(() => props.leaflet.getLayerManager().removeLayer(layerGroup));
+		onUnmounted(() => {
+			if(nonReactiveState.markerLayerGroups.get(props.markerSet.id) === layerGroup) {
+				nonReactiveState.markerLayerGroups.delete(props.markerSet.id);
+			}
+
+			props.leaflet.getLayerManager().removeLayer(layerGroup);
+		});
 
 		return {
 			markerSettings,

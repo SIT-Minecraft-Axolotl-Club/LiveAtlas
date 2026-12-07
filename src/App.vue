@@ -33,7 +33,7 @@ import Map from './components/Map.vue';
 import Sidebar from './components/Sidebar.vue';
 import ChatBox from './components/ChatBox.vue';
 import {parseUrl} from '@/util';
-import {applyRealSceneRoute, syncRealSceneRoute} from '@/util/realScene';
+import {applyRealSceneRoute, enterRealScene, getRealSceneConfig, syncRealSceneRoute} from '@/util/realScene';
 import {hideSplash, showSplash, showSplashError} from '@/util/splash';
 import LoginModal from "@/components/login/LoginModal.vue";
 import {clearPlayerImageCache} from "@/util/images";
@@ -132,6 +132,17 @@ export default defineComponent({
 			},
 
 			onKeydown = (e: KeyboardEvent) => {
+				if(!e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey && !e.repeat && !e.defaultPrevented && e.code === 'KeyM') {
+					const el = e.target as HTMLElement | null;
+					const typing = !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable);
+
+					if(!typing && !store.state.ui.visibleModal && !store.state.realSceneActive && getRealSceneConfig()) {
+						e.preventDefault();
+						enterRealScene();
+					}
+					return;
+				}
+
 				if(!e.ctrlKey || !e.shiftKey) {
 					return;
 				}
@@ -169,7 +180,11 @@ export default defineComponent({
 			};
 
 		watch(title, (title) => document.title = title);
-		watch(currentUrl, (url) => window.history.replaceState({}, '', url));
+		watch(currentUrl, (url) => {
+			if(!store.state.realSceneActive) {
+				window.history.replaceState({}, '', url);
+			}
+		});
 		watch(currentServer, (newServer?: LiveAtlasServerDefinition) => {
 			if(!newServer) {
 				return;

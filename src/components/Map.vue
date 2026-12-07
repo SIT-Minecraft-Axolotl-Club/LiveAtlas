@@ -45,6 +45,7 @@ import {computed, ref, defineComponent, onUnmounted, watch} from "vue";
 import {CRS, LatLng, LatLngBounds, PanOptions, ZoomPanOptions} from 'leaflet';
 import {LiveAtlasLocation, LiveAtlasPlayer, LiveAtlasMapViewTarget} from "@/index";
 import {useStore} from '@/store';
+import {nonReactiveState} from '@/store/state';
 import {MutationTypes} from "@/store/mutation-types";
 import TileLayer from "@/components/map/layer/TileLayer.vue";
 import PlayersLayer from "@/components/map/layer/PlayersLayer.vue";
@@ -108,6 +109,7 @@ export default defineComponent({
 
 			//Location and zoom to pan to upon next projection change
 			scheduledView = ref<LiveAtlasMapViewTarget|null>(null),
+			pendingPopupCleanup = undefined as (() => void) | undefined,
 
 			mapTitle = computed(() => store.state.messages.mapTitle);
 
@@ -144,6 +146,7 @@ export default defineComponent({
 			currentMap,
 
 			scheduledView,
+			pendingPopupCleanup,
 
 			mapTitle
 		}
@@ -181,7 +184,7 @@ export default defineComponent({
 					}
 
 					//Immediately clear if on the correct world, to allow repeated panning
-					if (this.currentWorld && newValue.location.world === this.currentWorld.name) {
+					if (this.currentWorld && (!newValue.location.world || newValue.location.world === this.currentWorld.name)) {
 						store.commit(MutationTypes.CLEAR_VIEW_TARGET, undefined);
 					}
 
@@ -329,6 +332,7 @@ export default defineComponent({
 	},
 
 	unmounted() {
+		this.pendingPopupCleanup?.();
 		window.removeEventListener('keydown', this.handleKeydown);
 		this.leaflet.remove();
 	},
@@ -339,6 +343,71 @@ export default defineComponent({
 				e.preventDefault();
 				this.leaflet.getContainer().focus();
 			}
+		},
+		openMarkerPopup(markerRef: {set: string; id: string}, expectedTarget?: LatLng) {
+			this.pendingPopupCleanup?.();
+			this.pendingPopupCleanup = undefined;
+
+			if(!this.leaflet) {
+				return;
+			}
+
+			const layer = nonReactiveState.markerLayers.get(markerRef.set)?.get(markerRef.id);
+
+			if(!layer || !layer.getPopup()) {
+				return;
+			}
+
+			const group = nonReactiveState.markerLayerGroups.get(markerRef.set);
+
+			if(group && !this.leaflet.hasLayer(group)) {
+				this.leaflet.addLayer(group);
+			}
+
+			if(!this.leaflet.hasLayer(layer)) {
+				return;
+			}
+
+			let opened = false,
+				timer: ReturnType<typeof setTimeout> | null = null;
+			const leaflet = this.leaflet;
+
+			const cleanup = () => {
+				if(timer !== null) {
+					clearTimeout(timer);
+					timer = null;
+				}
+				leaflet.off('moveend', open);
+				if(this.pendingPopupCleanup === cleanup) {
+					this.pendingPopupCleanup = undefined;
+				}
+			};
+
+			const open = () => {
+				if(opened) {
+					return;
+				}
+				opened = true;
+				cleanup();
+				if(leaflet.hasLayer(layer)) {
+					layer.openPopup();
+				}
+			};
+
+			this.pendingPopupCleanup = cleanup;
+
+			if(expectedTarget) {
+				const point = leaflet.latLngToContainerPoint(expectedTarget),
+					center = leaflet.getSize().divideBy(2);
+
+				if(point.distanceTo(center) < 2) {
+					requestAnimationFrame(open);
+					return;
+				}
+			}
+
+			leaflet.once('moveend', open);
+			timer = setTimeout(open, 450);
 		},
 		setView(target: LiveAtlasMapViewTarget) {
 			const store = useStore(),
@@ -371,9 +440,17 @@ export default defineComponent({
 				}
 			} else {
 				console.debug('Moving to', JSON.stringify(target));
+				this.pendingPopupCleanup?.();
+
+				if(target.marker) {
+					this.leaflet!.closePopup();
+				}
+
 				if(typeof target.zoom !== 'undefined') {
 					this.leaflet!.setZoom(target.zoom, target.options as ZoomPanOptions);
 				}
+
+				let expectedTarget: LatLng | undefined;
 
 				if('min' in target.location) { // Bounds
 					this.leaflet!.fitBounds(new LatLngBounds(
@@ -381,8 +458,12 @@ export default defineComponent({
 						store.state.currentMap?.locationToLatLng(target.location.max) as LatLng,
 					), target.options);
 				} else { // Location
-					const location = store.state.currentMap?.locationToLatLng(target.location) as LatLng;
-					this.leaflet!.panTo(location, target.options as PanOptions);
+					expectedTarget = store.state.currentMap?.locationToLatLng(target.location) as LatLng;
+					this.leaflet!.panTo(expectedTarget, target.options as PanOptions);
+				}
+
+				if(target.marker) {
+					this.openMarkerPopup(target.marker, expectedTarget);
 				}
 			}
 		},

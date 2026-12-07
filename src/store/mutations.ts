@@ -215,6 +215,8 @@ export const mutations: MutationTree<State> & Mutations = {
 		state.markerSets.clear();
 		state.pendingMarkerUpdates.splice(0);
 		nonReactiveState.markers.clear();
+		nonReactiveState.markerLayers.clear();
+		nonReactiveState.markerLayerGroups.clear();
 
 		for(const entry of markerSets) {
 			state.markerSets.set(entry[0], entry[1]);
@@ -242,6 +244,8 @@ export const mutations: MutationTree<State> & Mutations = {
 			if(update.removed) {
 				state.markerSets.delete(update.id);
 				nonReactiveState.markers.delete(update.id);
+				nonReactiveState.markerLayers.delete(update.id);
+				nonReactiveState.markerLayerGroups.delete(update.id);
 				continue;
 			}
 
@@ -421,6 +425,8 @@ export const mutations: MutationTree<State> & Mutations = {
 		if(state.currentWorld !== newWorld) {
 			state.currentWorld = newWorld;
 			state.markerSets.clear();
+			nonReactiveState.markerLayers.clear();
+			nonReactiveState.markerLayerGroups.clear();
 			state.pendingMarkerUpdates.splice(0);
 			state.pendingTileUpdates.splice(0);
 			state.currentWorldState.timeOfDay = undefined;
@@ -574,6 +580,8 @@ export const mutations: MutationTree<State> & Mutations = {
 		state.currentMap = undefined;
 
 		state.markerSets.clear();
+		nonReactiveState.markerLayers.clear();
+		nonReactiveState.markerLayerGroups.clear();
 		state.pendingMarkerUpdates.splice(0);
 		state.pendingTileUpdates.splice(0);
 

@@ -18,9 +18,9 @@ export function createStateStore(catalog, config, unpacked) {
             item.runs=new Uint16Array(bytes.buffer,bytes.byteOffset+(size*size+1)*4);
             if(item.offsets.at(-1)*2!==item.runs.length)throw Error('校园方块数据不完整');
         }).catch(err=>{cache.delete(k);throw err;});
-        if(cache.size>55){
+        if(cache.size>80){
             const stale=[...cache].filter(([,v])=>v.runs).sort((a,b)=>a[1].used-b[1].used);
-            for(const [id] of stale.slice(0,cache.size-40))cache.delete(id);
+            for(const [id] of stale.slice(0,cache.size-60))cache.delete(id);
         }
         return item.promise;
     }
@@ -59,7 +59,7 @@ export function createStateStore(catalog, config, unpacked) {
     // Padding supplies neighbour occlusion across native chunk boundaries.
     async function padded(cx,cz,low=minY,high=maxY) {
         const sx=cx*16-1,sz=cz*16-1;
-        await prepare(sx+9,sz+9,9);
+        await prepare(sx+9,sz+9,15);
         const h=high-low+2,out=new Uint16Array(18*18*h),first=low-1;
         for(let z=0;z<18;z++)for(let x=0;x<18;x++){
             const wx=sx+x,wz=sz+z,item=cache.get(key(wx,wz));if(!item?.runs)continue;
@@ -76,6 +76,24 @@ export function createStateStore(catalog, config, unpacked) {
             if(x>=sx&&z>=sz&&x<sx+18&&z<sz+18&&y>=first&&y<first+h)out[((z-sz)*18+x-sx)*h+y-first]=id;
         }
         return out;
+    }
+    function borderLights(cx,cz,low=minY,high=maxY){
+        const sx=cx*16-1,sz=cz*16-1,first=low-1,h=high-low+2,seeds=[];
+        for(let z=-6;z<24;z++)for(let x=-6;x<24;x++){
+            if(x>=0&&x<18&&z>=0&&z<18)continue;
+            const wx=sx+x,wz=sz+z,item=cache.get(key(wx,wz));if(!item?.runs)continue;
+            const bx=x<0?0:x>17?17:x,bz=z<0?0:z>17?17:z,dxz=Math.abs(x-bx)+Math.abs(z-bz);
+            const col=column(wx,wz),start=findRun(item,col,Math.max(minY,first)),end=item.offsets[col+1];
+            for(let i=start;i<end;i++){
+                const from=item.runs[i*2]+minY;if(from>=high+1)break;
+                const id=item.runs[i*2+1];if(!id)continue;
+                const lvl=states[id][5]-dxz;if(lvl<=1)continue;
+                const stop=i+1<end?item.runs[i*2+2]+minY:maxY;
+                const y0=Math.max(0,from-first),y1=Math.min(h,stop-first);
+                for(let y=y0;y<y1;y++)seeds.push(bx,y,bz,lvl);
+            }
+        }
+        return seeds.length?new Uint16Array(seeds):null;
     }
     function rayBox(o,d,b){
         let lo=0,hi=Infinity;
@@ -119,5 +137,25 @@ export function createStateStore(catalog, config, unpacked) {
         for(const [xx,yy,zz,next] of edits)overrides.set(voxelKey(xx,yy,zz),next);
         return edits;
     }
-    return {prepare,query,padded,toggleDoor,at,dispose(){destroyed=true;cache.clear();overrides.clear();}};
+    function isFluid(x,y,z){
+        const id=at(Math.floor(x),Math.floor(y),Math.floor(z));
+        return id>0&&states[id][6]>=0;
+    }
+    function aimDoor(origin,direction,reach=5){
+        const o=[origin.x,origin.y,origin.z],len=Math.hypot(direction.x,direction.y,direction.z)||1;
+        const d=[direction.x/len,direction.y/len,direction.z/len];
+        let hit=null,nearest=reach+.00001;
+        const end=o.map((v,i)=>v+reach*d[i]),low=o.map((v,i)=>Math.floor(Math.min(v,end[i]))),high=o.map((v,i)=>Math.floor(Math.max(v,end[i])));
+        for(let z=low[2];z<=high[2];z++)for(let y=low[1]-1;y<=high[1];y++)for(let x=low[0];x<=high[0];x++){
+            const id=at(x,y,z);if(id<0)return null;if(!id)continue;
+            for(const b of shapes[states[id][1]]){
+                const t=rayBox(o,d,[x+b[0],y+b[1],z+b[2],x+b[3],y+b[4],z+b[5]]);
+                if(t<nearest){nearest=t;hit=[x,y,z,id,b];}
+            }
+        }
+        if(!hit||!doors[hit[3]])return null;
+        const [x,y,z,id,b]=hit,[upper,,,open]=doors[id],base=y-upper;
+        return {box:[x+b[0],base,z+b[2],x+b[3],base+2,z+b[5]],open:Boolean(open)};
+    }
+    return {prepare,query,padded,borderLights,toggleDoor,aimDoor,isFluid,at,dispose(){destroyed=true;cache.clear();overrides.clear();}};
 }
