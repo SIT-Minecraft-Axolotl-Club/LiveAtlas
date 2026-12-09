@@ -5,7 +5,8 @@ export function createStateStore(catalog, config, unpacked) {
     const key = (x,z) => Math.floor((x-config.minX)/size)+'_'+Math.floor((z-config.minZ)/size);
     const column = (x,z) => (((z-config.minZ)%size+size)%size)*size+((x-config.minX)%size+size)%size;
     const voxelKey = (x,y,z) => x+','+y+','+z;
-    let destroyed=false;
+    let destroyed=false,cacheLimit=96;
+    function setCacheLimit(limit){cacheLimit=Math.max(80,Math.min(360,Math.round(limit)||96));}
     async function load(k) {
         if (!files.has(k)) return;
         let item=cache.get(k);
@@ -18,9 +19,10 @@ export function createStateStore(catalog, config, unpacked) {
             item.runs=new Uint16Array(bytes.buffer,bytes.byteOffset+(size*size+1)*4);
             if(item.offsets.at(-1)*2!==item.runs.length)throw Error('校园方块数据不完整');
         }).catch(err=>{cache.delete(k);throw err;});
-        if(cache.size>80){
+        if(cache.size>cacheLimit){
             const stale=[...cache].filter(([,v])=>v.runs).sort((a,b)=>a[1].used-b[1].used);
-            for(const [id] of stale.slice(0,cache.size-60))cache.delete(id);
+            const keep=Math.max(60,Math.floor(cacheLimit*.78));
+            for(const [id] of stale.slice(0,Math.max(0,cache.size-keep)))cache.delete(id);
         }
         return item.promise;
     }
@@ -157,5 +159,5 @@ export function createStateStore(catalog, config, unpacked) {
         const [x,y,z,id,b]=hit,[upper,,,open]=doors[id],base=y-upper;
         return {box:[x+b[0],base,z+b[2],x+b[3],base+2,z+b[5]],open:Boolean(open)};
     }
-    return {prepare,query,padded,borderLights,toggleDoor,aimDoor,isFluid,at,dispose(){destroyed=true;cache.clear();overrides.clear();}};
+    return {prepare,query,padded,borderLights,toggleDoor,aimDoor,isFluid,at,setCacheLimit,dispose(){destroyed=true;cache.clear();overrides.clear();}};
 }

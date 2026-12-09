@@ -11,7 +11,8 @@ varying vec2 vSurface;
 void main(){
  float axis=floor(originFace.w*.5),sgn=mod(originFace.w,2.)*2.-1.;
  vec2 q=position.xy;if(sgn<0.)q.x=1.-q.x;
- vec2 size=q*sizeTile.xy;float front=step(0.,sgn);vec3 offset;
+ float pad=blockStep>1.5?.015:.004;
+ vec2 size=q*sizeTile.xy+(q*2.-1.)*pad;float front=step(0.,sgn);vec3 offset;
  if(axis<.5){offset=vec3(front,size.x,size.y);vNormal=vec3(sgn,0,0);}
  else if(axis<1.5){offset=vec3(size.y,front,size.x);vNormal=vec3(0,sgn,0);}
  else{offset=vec3(size.x,size.y,front);vNormal=vec3(0,0,sgn);}
@@ -24,7 +25,7 @@ void main(){
 }`;
 export const fragment = `
 uniform sampler2D atlas,roofMap,lightMap,shadowMapDay,detailMask;
-uniform vec2 atlasSize,mapSize;
+uniform vec2 atlasSize,mapSize,detailCenter,detailFeather;
 uniform float floorY,blockStep,night;
 uniform bool hasLocalModels,lodLeaving;
 uniform float lodFade;
@@ -37,16 +38,28 @@ varying vec2 vSurface;
 #include <fog_pars_fragment>
 void main(){
  if(lodFade<1.){
-  float noise=fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))));
+  float noise=fract(52.9829189*fract(dot(floor(gl_FragCoord.xy)+vec2(17.,31.),vec2(.06711056,.00583715))));
   if(lodLeaving ? noise<lodFade : noise>=lodFade)discard;
  }
  if(hasLocalModels){
-  vec3 bands=texture2D(detailMask,vSurface-vNormal.xz*.01/mapSize).rgb;
+  vec2 baseUv=vSurface-vNormal.xz*.01/mapSize;
+  vec3 bands=texture2D(detailMask,baseUv).rgb;
   float band=floor((vWorld.y-vNormal.y*.01)/16.)+128.;
-  if(band>=bands.x*255.-.25 && band<bands.y*255.-.25){
-   if(bands.z>=1.)discard;
-   float noise=fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))));
-   if(noise<bands.z)discard;
+  if(band>=bands.x*255.-.25 && band<bands.y*255.-.25 && bands.z>.001){
+   // Keep a 0.45-block low-poly underlap behind chunk edges (polygonOffset prevents z-fighting)
+   // so T-junctions and non-full blocks never expose a white sky hairline seam.
+   vec2 collar=.45/mapSize;
+   float cover=min(
+    min(texture2D(detailMask,baseUv+vec2(collar.x,0.)).b,texture2D(detailMask,baseUv-vec2(collar.x,0.)).b),
+    min(texture2D(detailMask,baseUv+vec2(0.,collar.y)).b,texture2D(detailMask,baseUv-vec2(0.,collar.y)).b)
+   );
+   float radial=smoothstep(detailFeather.y,detailFeather.x,length(vWorld.xz-detailCenter));
+   float eff=min(bands.z,cover)*radial;
+   if(eff>=.995)discard;
+   if(eff>.001){
+    float noise=fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))));
+    if(noise<eff)discard;
+   }
   }
  }
  vec3 base=vColor.rgb;float style=floor(vColor.a*255.+.5);
@@ -55,7 +68,7 @@ void main(){
  if(blockStep<1.5){
   vec2 grid=vTileGrid.zw;
   vec2 texUV=(vTileGrid.xy+fract(grid)*16.)/atlasSize;
-  float detail=1.-smoothstep(.045,.42,max(fwidth(grid.x),fwidth(grid.y)));
+  float detail=1.-smoothstep(.05,.52,max(fwidth(grid.x),fwidth(grid.y)));
   base=mix(base,texture2D(atlas,texUV).rgb,detail);
  }else if(vNormal.y>.5){
   base=mix(base,texture2D(roofMap,vSurface).rgb,smoothstep(-3.-blockStep,-blockStep,h-roof));

@@ -35,7 +35,7 @@ export function createStream(T,scene,{config,distant,materials,atlasInfo,counts,
   bucket.cells.push(cell);bucket.length+=data.length;return cell
  });
  for(const bucket of clusters.values())bucket.mesh=mesh(new Uint8Array(bucket.length),materials[1],bucket.x,bucket.z,span,true);
- let loadLimit=2,revision=0,loads=0,destroyed=false,lastUpdate=0,lastMode='',lastX=Infinity,lastZ=Infinity,lastRange=0,lastBudget=0;
+ let loadLimit=2,revision=0,loads=0,destroyed=false,lastUpdate=0,lastMode='',lastX=Infinity,lastZ=Infinity,lastY=Infinity,lastRange=0,lastBudget=0,lastDetailDist=0;
  let pending=[];
  let lastViewRevision=-1;
  const transitions=new Set();
@@ -43,19 +43,39 @@ export function createStream(T,scene,{config,distant,materials,atlasInfo,counts,
   if(!c.transition)return;
   const {old,next,temporary}=c.transition;
   if(old){old.userData.fade=1;old.userData.leaving=false;old.visible=false}
-  if(next){next.userData.fade=1;next.visible=true}
+  if(next){next.userData.fade=1;next.userData.leaving=false;next.visible=true}
   if(temporary){group.remove(temporary);temporary.geometry.dispose()}
   c.transition=null;transitions.delete(c);revision++
  }
  function refresh(c,animate=true){
   const selected=c.visible&&c.level?(c.meshes[c.level]||(c.level==='full'&&c.meshes.shell)||c.meshes.mid||null):null;
   const previous=c.selected||null;
-  if(c.transition&&(!c.visible||selected!==previous))endTransition(c);
+  if(c.transition){
+   if(!c.visible){endTransition(c)}
+   else if(selected!==previous){
+    const t=c.transition;
+    const revTarget=selected||t.temporary;
+    if(animate&&revTarget&&revTarget===t.old){
+     // Smoothly reverse an in-progress crossfade instead of hard-snapping.
+     const curFade=t.next.userData.fade||0;
+     const nextFade=1-curFade;
+     const prevOld=t.old;t.old=t.next;t.next=prevOld;
+     t.old.userData.leaving=true;t.next.userData.leaving=false;
+     t.old.userData.fade=t.next.userData.fade=nextFade;
+     t.start=performance.now()-nextFade*360;
+     c.selected=selected;c.wasVisible=c.visible;revision++;
+     for(const m of Object.values(c.meshes)){const show=m===selected||m===t.old;if(m.visible!==show){m.visible=show;revision++}}
+     const low=c.visible&&!selected&&!c.transition;if(c.low!==low){c.low=low;c.bucket.dirty=true}
+     return;
+    }
+    endTransition(c);
+   }
+  }
   if(c.visible&&c.wasVisible&&animate&&previous!==selected){
    const temporary=(!previous||!selected)?mesh(c.data,materials[1],c.bucket.x,c.bucket.z,span):null;
    const old=previous||temporary,next=selected||temporary;
    old.visible=true;old.userData.leaving=true;old.userData.fade=0;
-   next.visible=true;next.userData.fade=0;
+   next.visible=true;next.userData.leaving=false;next.userData.fade=0;
    c.transition={old,next,temporary,start:performance.now()};transitions.add(c);revision++
   }
   c.selected=selected;c.wasVisible=c.visible;
@@ -64,7 +84,7 @@ export function createStream(T,scene,{config,distant,materials,atlasInfo,counts,
  }
  function advance(now){
   if(!transitions.size)return;
-  for(const c of transitions){const t=c.transition,progress=(now-t.start)/440;
+  for(const c of transitions){const t=c.transition,progress=(now-t.start)/360;
    if(progress>=1){endTransition(c);refresh(c,false)}else{t.old.userData.fade=t.next.userData.fade=Math.max(0,progress*progress*(3-2*progress));revision++}
   }
   flush()
@@ -90,38 +110,51 @@ export function createStream(T,scene,{config,distant,materials,atlasInfo,counts,
    if((c.visible||c.prefetch)&&level&&!c.meshes[level]&&!c.loading&&performance.now()>=c.retry)refine(c,level)
   }
  }
- function update(x,z,distance,y,camera,mode,detail=.8,view,spareMs=0){
+ function update(x,z,distance,y,camera,mode,detail=.8,view,spareMs=0,groundY=0,detailDist=192){
   const now=performance.now();advance(now);
-  if(now-lastUpdate<200&&view.revision===lastViewRevision&&Math.hypot(x-lastX,z-lastZ)<8&&distance===lastRange&&detail===lastBudget&&mode===lastMode)return;
-  lastUpdate=now;lastX=x;lastZ=z;lastRange=distance;lastMode=mode;lastBudget=detail;lastViewRevision=view.revision;
+  if(now-lastUpdate<200&&view.revision===lastViewRevision&&Math.hypot(x-lastX,z-lastZ)<8&&Math.abs(y-lastY)<6&&distance===lastRange&&detail===lastBudget&&detailDist===lastDetailDist&&mode===lastMode)return;
+  lastUpdate=now;lastX=x;lastZ=z;lastY=y;lastRange=distance;lastMode=mode;lastBudget=detail;lastDetailDist=detailDist;lastViewRevision=view.revision;
+  // Use altitude above local ground (AGL) rather than absolute Y so worlds at Y=64 behave identically to Y=-11.
+  const agl=Math.max(0,y-groundY);
   const candidates=[],upcoming=[];let coarseFaces=0;
+  const midRange=Math.max(760,680*detail+140);
   for(const c of cells){
    const dx=Math.max(0,c.x-x,x-c.x-tile),dz=Math.max(0,c.z-z,z-c.z-tile);
    c.distance=Math.hypot(dx,dz);c.visible=c.distance<distance&&view.current.intersectsBox(c.box);c.level='';c.prefetch=false;
    if(c.visible){
     c.lastUse=now;coarseFaces+=c.data.length/12;
-    if(c.distance<650*detail+100&&y<270)candidates.push(c)
-   }else if(view.turning&&c.distance<360&&view.predicted.intersectsBox(c.box))upcoming.push(c)
+    const hadMid=Boolean(c.selected);
+    if(c.distance<midRange+(hadMid?48:0)&&agl<(hadMid?500:460))candidates.push(c)
+   }else if(view.turning&&c.distance<420&&view.predicted.intersectsBox(c.box))upcoming.push(c)
   }
   candidates.sort((a,b)=>a.distance-b.distance);
-  const headroom=Math.max(0,Math.min(8,spareMs));
-  loadLimit=headroom>=4?4:2;
-  let budget=Math.max(15000,145000*detail*(1+headroom*.022)-coarseFaces);
-  // Cover the footprint of the whole view before spending the remaining faces on close shells.
-  const mediumBudget=budget*.55;let mediumSpent=0;
+  loadLimit=spareMs>=3?4:2;
+  // Keep face budget stable (no spareMs jitter) and generous enough for high-altitude & large detail ranges.
+  let budget=Math.max(30000,240000*detail+Math.max(0,detailDist-160)*420-coarseFaces);
+  // Cover the footprint of the whole view with mid before spending remaining faces on crisp 1:1 shells.
+  const mediumBudget=budget*.52;let mediumSpent=0;
   for(const c of candidates){
    const cost=Math.max(0,counts[c.id][2]-c.data.length/12);
-   if(mediumSpent+cost<=mediumBudget){c.level='mid';mediumSpent+=cost;budget-=cost}
+   const pad=c.selected===c.meshes.mid?mediumBudget*.08:0;
+   if(mediumSpent+cost<=mediumBudget+pad){c.level='mid';mediumSpent+=cost;budget-=cost}
   }
+  const shellRange=Math.max(240,detailDist+150,280*detail);
   for(const c of candidates){
    const n=counts[c.id],oldCount=c.level==='mid'?n[2]:c.data.length/12;
-   const near=c.distance<Math.max(140,240*detail)+(c.selected&&c.selected===c.meshes.shell?32:0)&&y<165;
+   const wasShell=Boolean(c.selected&&(c.selected===c.meshes.shell||c.selected===c.meshes.full));
+   const near=c.distance<shellRange+(wasShell?48:0)&&agl<(wasShell?295:265);
+   if(!near)continue;
    const cost=Math.max(0,n[1]-oldCount);
-   if(near&&cost<=budget){c.level='shell';budget-=cost}
+   const sticky=wasShell?Math.max(12000,budget*.12):0;
+   // Monotonic priority: always upgrade nearby tiles directly beneath/around the camera,
+   // and never skip a closer heavy tile to upgrade a farther cheap tile into a patchwork island.
+   if(c.distance<128||cost<=budget+sticky){c.level='shell';budget=Math.max(0,budget-cost)}
+   else break;
   }
+  const fullRange=Math.max(52,48*detail);
   for(const c of candidates){
-   const dx=Math.max(0,c.x-x,x-c.x-tile),dz=Math.max(0,c.z-z,z-c.z-tile);
-   if(c.level!=='shell'||!c.meshes.shell||Math.hypot(dx,dz)>42*detail||y>115)continue;
+   const wasFull=c.selected===c.meshes.full;
+   if(c.level!=='shell'||!c.meshes.shell||c.distance>fullRange+(wasFull?16:0)||agl>(wasFull?150:130))continue;
    const extra=Math.max(0,counts[c.id][0]-counts[c.id][1]);
    if(extra>budget)continue;
    c.level='full';budget-=extra;
@@ -130,7 +163,7 @@ export function createStream(T,scene,{config,distant,materials,atlasInfo,counts,
   for(const c of prefetch){c.prefetch=true;c.level='mid';c.lastUse=now}
   for(const c of cells){refresh(c);
    for(const [k,m] of Object.entries(c.meshes)){if(m.visible||m===c.transition?.old||m===c.transition?.next)continue;
-    if(c.distance>860||now-c.lastUse>12000||(k==='full'&&c.distance>200)){
+    if(c.distance>1150||now-c.lastUse>30000||(k==='full'&&c.distance>260)){
      group.remove(m);m.geometry.dispose();delete c.meshes[k]
     }}
   }
@@ -140,5 +173,5 @@ export function createStream(T,scene,{config,distant,materials,atlasInfo,counts,
   pending.push(...prefetch.filter(c=>!c.meshes.mid&&!c.loading));pump()
  }
  function dispose(){destroyed=true;scene.remove(group);group.traverse(o=>o.geometry?.dispose())}
- return {update,dispose,get transitioning(){return transitions.size>0},get revision(){return revision}}
+ return {update,dispose,get loading(){return loads>0||pending.length>0},get transitioning(){return transitions.size>0},get revision(){return revision}}
 }

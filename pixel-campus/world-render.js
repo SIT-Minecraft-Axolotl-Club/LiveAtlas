@@ -71,17 +71,71 @@ export async function loadWorld(THREE, scene, onProgress = () => {}) {
     const uniforms = {
         ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
         mapOrigin:{value:new THREE.Vector2(minX,minZ)},mapSize:{value:new THREE.Vector2(width,depth)},
+        detailCenter:{value:new THREE.Vector2()},detailFeather:{value:new THREE.Vector2(140,168)},
         lodFade:{value:1},lodLeaving:{value:false},floorY:{value:minY},roofMap:{value:null},lightMap:{value:null},shadowMapDay:{value:null},
         detailMask:{value:mask},hasLocalModels:{value:false},atlas:{value:null},atlasSize:{value:new THREE.Vector2()},
         lightDirection:{value:new THREE.Vector3(-.5,.8,.2).normalize()},skyLight:{value:new THREE.Vector3(.7,.74,.8)},
         directLight:{value:new THREE.Vector3(.57,.48,.35)},shadowWeights:{value:new THREE.Vector4(0,0,1,0)},night:{value:0}
     };
     const materials=[1,4,2].map(blockStep=>new THREE.ShaderMaterial({
-        fog:true,vertexShader:vertex,fragmentShader:fragment,uniforms:{...uniforms,blockStep:{value:blockStep}}
+        fog:true,polygonOffset:true,polygonOffsetFactor:1.5,polygonOffsetUnits:2,
+        vertexShader:vertex,fragmentShader:fragment,uniforms:{...uniforms,blockStep:{value:blockStep}}
     }));
     let stream,closeScene,store,catalog,loadingShell,loadingStore,loadingDetail,lastView,disposed=false;
     const forecast=createViewForecast(THREE);
     let nextDetailTry=0,nearby=false;
+    // Remap lossless surface.webp (baked from approximate palette RGB) to exact vanilla atlas averages
+    // so coarse/mid/shell and close-range block models match colors seamlessly across LOD seams.
+    function remapRoofTexture(roof,palette,atlasInfo){
+        const img=roof?.image;
+        if(!img||!img.width||!img.height||!palette?.length||!atlasInfo?.faces||!atlasInfo?.average)return roof;
+        const groups=new Map();
+        for(let id=0;id<palette.length;id++){
+            const p=palette[id],faceRow=atlasInfo.faces[id];
+            if(!p||!faceRow)continue;
+            const avg=atlasInfo.average[faceRow[1]];
+            if(!avg)continue;
+            const key=(p[0]<<16)|(p[1]<<8)|p[2];
+            let list=groups.get(key);
+            if(!list){list=[];groups.set(key,list);}
+            list.push(avg);
+        }
+        const lut=new Map();
+        for(const [key,list] of groups){
+            if(list.length===1){lut.set(key,list[0]);}
+            else{
+                const ch=c=>{const vals=list.map(v=>v[c]).sort((a,b)=>a-b);return vals[vals.length>>1]};
+                lut.set(key,[ch(0),ch(1),ch(2)]);
+            }
+        }
+        try{
+            const canvas=document.createElement('canvas');
+            canvas.width=img.width;canvas.height=img.height;
+            const ctx=canvas.getContext('2d',{willReadFrequently:true});
+            if(!ctx)return roof;
+            ctx.drawImage(img,0,0);
+            const frame=ctx.getImageData(0,0,canvas.width,canvas.height),data=frame.data;
+            let prevKey=-1,prevMap=null;
+            for(let i=0;i<data.length;i+=4){
+                const key=(data[i]<<16)|(data[i+1]<<8)|data[i+2];
+                if(key!==prevKey){prevKey=key;prevMap=lut.get(key)||null;}
+                if(prevMap){data[i]=prevMap[0];data[i+1]=prevMap[1];data[i+2]=prevMap[2];}
+            }
+            ctx.putImageData(frame,0,0);
+            roof.image=canvas;roof.needsUpdate=true;
+        }catch{}
+        return roof;
+    }
+    function localTerrain(x,z){
+        const samples=[];let maxY=-Infinity;
+        for(const dx of [-64,0,64])for(const dz of [-64,0,64]){
+            const h=heightAt(x+dx,z+dz);
+            if(Number.isFinite(h)){samples.push(h);if(h>maxY)maxY=h;}
+        }
+        if(!samples.length)return {groundY:minY,roofY:minY};
+        samples.sort((a,b)=>a-b);
+        return {groundY:samples[Math.floor(samples.length*.25)],roofY:maxY};
+    }
     function startStreaming(){
         if(!loadingShell)loadingShell=Promise.all([
             unpacked('distant.bin.gz'),imageTexture('surface.webp',THREE.NearestFilter),imageTexture('light.png',THREE.LinearFilter),
@@ -90,6 +144,7 @@ export async function loadWorld(THREE, scene, onProgress = () => {}) {
         ]).then(([distant,roof,light,shadow,atlas,atlasInfo,counts])=>{
             if(disposed){[roof,light,shadow,atlas].forEach(t=>t.dispose());return}
             atlas.generateMipmaps=false;atlas.minFilter=THREE.NearestFilter;
+            remapRoofTexture(roof,config.palette,atlasInfo);
             uniforms.roofMap.value=roof;uniforms.lightMap.value=light;uniforms.shadowMapDay.value=shadow;
             uniforms.atlas.value=atlas;uniforms.atlasSize.value.set(atlasInfo.columns*32,atlasInfo.rows*32);
             stream=createStream(THREE,scene,{config,distant,materials,atlasInfo,counts,unpacked});
@@ -115,19 +170,23 @@ export async function loadWorld(THREE, scene, onProgress = () => {}) {
         }).catch(error=>{loadingDetail=null;nextDetailTry=performance.now()+5000;throw error});
         return loadingDetail
     }
-    async function prepareVisit(x,y,z){
+    async function prepareVisit(x,y,z,detailChunks=0){
         await startStreaming();
         await loadDetail();if(!closeScene)throw Error('附近方块模型尚未就绪，请稍后重试');
-        await closeScene.readyAt(x,z,y,1)
+        const {groundY,roofY}=localTerrain(x,z);
+        await closeScene.readyAt(x,z,y,1,detailChunks,groundY,roofY)
     }
-    function update(x,z,range,y,camera,mode,detail,spareMs=0){
+    function update(x,z,range,y,camera,mode,detail,spareMs=0,detailChunks=0){
         const view=forecast(camera,performance.now());
-        lastView=[x,z,range,y,camera,mode,detail,view,spareMs];
+        const {groundY,roofY}=localTerrain(x,z);
+        const detailDist=(detailChunks>0?detailChunks:(detail>=1.4?12:detail>=1?10:detail>=.75?9:detail>=.6?6:4))*16;
+        lastView=[x,z,range,y,camera,mode,detail,view,spareMs,groundY,detailDist];
         if(!stream)return;
         stream.update(...lastView);
-        nearby=mode==='tour'&&y<Math.max(heightAt(x,z),heightAt(x+32,z),heightAt(x-32,z),heightAt(x,z+32),heightAt(x,z-32))+(nearby?88:78);
+        const nearbyCeil=Math.max(150,detailDist*.9);
+        nearby=mode==='tour'&&y<roofY+nearbyCeil+(nearby?28:0);
         if(nearby&&!closeScene)loadDetail()?.catch(()=>{});
-        closeScene?.update(x,z,y,nearby,detail,view,false);
+        closeScene?.update(x,z,y,nearby,detail,view,false,detailChunks,groundY,roofY);
         uniforms.hasLocalModels.value=mode==='tour'&&!!closeScene?.hasCells
     }
     function toggleDoor(origin,dir,reach,feet){
@@ -165,7 +224,7 @@ export async function loadWorld(THREE, scene, onProgress = () => {}) {
     }
     onProgress(1);
     return {heightAt,boundaryDistance,update,startStreaming,prepareBody,prepareVisit,toggleDoor,aimDoor,isFluid,...motion,
-        get transitioning(){return !!stream?.transitioning||!!closeScene?.transitioning},get revision(){return (stream?.revision||0)+(closeScene?.revision||0)},setLight,dispose,bounds:{minX,maxX,minZ,maxZ},polygon,
+        get streaming(){return !!stream?.loading||!!closeScene?.loading},get transitioning(){return !!stream?.transitioning||!!closeScene?.transitioning},get revision(){return (stream?.revision||0)+(closeScene?.revision||0)},setLight,dispose,bounds:{minX,maxX,minZ,maxZ},polygon,
         mapToWorld:(u,v)=>({x:(u*map.width-map.cx)/map.scale,z:(v*map.height-map.cz)/map.scale}),
         worldToMap:(x,z)=>({u:(x*map.scale+map.cx)/map.width,v:(z*map.scale+map.cz)/map.height})};
 }

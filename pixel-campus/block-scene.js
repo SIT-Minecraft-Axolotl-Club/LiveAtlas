@@ -23,6 +23,7 @@ void main(){
 }`;
 const fshader=`
 uniform sampler2D detailAtlas,lightMap,shadowMapDay;
+uniform vec2 detailCenter,detailFeather;
 uniform vec3 lightDirection,skyLight,directLight;
 uniform vec4 shadowWeights;
 uniform float floorY,translucent,detailFade,night;
@@ -31,7 +32,10 @@ varying float vEmission;
 #include <common>
 #include <fog_pars_fragment>
 void main(){
- if(detailFade<1.&&fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))))>=detailFade)discard;
+ float radial=smoothstep(detailFeather.y,detailFeather.x,length(vWorld.xz-detailCenter));
+ float fade=detailFade*radial;
+ if(fade<=.001)discard;
+ if(fade<1.&&fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))))>=fade)discard;
  vec4 diffuse=texture2D(detailAtlas,vUv);
  if(diffuse.a < .025 || (translucent < .5 && diffuse.a < .4))discard;
  float h=vWorld.y-floorY;
@@ -68,7 +72,8 @@ function templateTexture(T,catalog){
 }
 export function createBlockScene(T,scene,catalog,store,config,uniforms,atlas,mask){
     const catalogMsg={states:catalog.states,models:catalog.models,quads:catalog.quads,fluids:catalog.fluids};
-    const workers=[0,1].map(()=>{
+    const workerCount=Math.min(4,Math.max(2,Math.floor((globalThis.navigator?.hardwareConcurrency||4)/2)));
+    const workers=Array.from({length:workerCount},()=>{
         const w=new Worker(asset('block-worker.js'));
         w.postMessage({catalog:catalogMsg});
         return {worker:w,busy:false,job:null};
@@ -81,6 +86,7 @@ export function createBlockScene(T,scene,catalog,store,config,uniforms,atlas,mas
             detailAtlas:{value:atlas},detailFade:{value:1},translucent:{value:blend?1:0}}
     }));
     const cells=new Map(),group=new T.Group();group.name='原版近景及室内';scene.add(group);
+    const minCX=Math.floor(config.minX/16),maxCX=Math.ceil(config.maxX/16),minCZ=Math.floor(config.minZ/16),maxCZ=Math.ceil(config.maxZ/16);
     const gridWidth=(config.maxX-config.minX)/16,gridDepth=(config.maxZ-config.minZ)/16;
     let ticket=0,destroyed=false,revision=0,baseX,baseZ,baseBand,baseRadius,wanted=new Map();
     const visitors=new Map(),fading=new Set(),inflight=new Set(),box=new T.Box3();
@@ -138,7 +144,7 @@ export function createBlockScene(T,scene,catalog,store,config,uniforms,atlas,mas
             [...wanted].find(([k])=>cells.get(k)?.band!==baseBand&&available(k));
         if(!next)return;
         const [key,[cx,cz]]=next,band=baseBand;
-        const low=Math.max(catalog.minY,(band-2)*16),high=Math.min(catalog.maxY,(band+3)*16);
+        const low=Math.max(catalog.minY,(band-3)*16),high=Math.min(catalog.maxY,(band+4)*16);
         slot.busy=true;inflight.add(key);
         slot.job={key,cx,cz,band,low,high,id:++ticket};
         try{
@@ -165,7 +171,7 @@ export function createBlockScene(T,scene,catalog,store,config,uniforms,atlas,mas
             if(wanted.has(key)&&baseBand===band&&!invalid){
                 const meshes=[geometry(data.solid,cx,cz,low,high,materials[0]),geometry(data.blend,cx,cz,low,high,materials[1])].filter(Boolean);
                 const previous=cells.get(key);
-                const fade=previous?.fade??0;
+                const fade=visitors.has(key)?1:(previous?.fade??0);
                 remove(key);
                 const now=performance.now();
                 const cell={cx,cz,band,low,high,meshes,fade,from:fade,to:fade,start:now,kept:now};
@@ -184,32 +190,46 @@ export function createBlockScene(T,scene,catalog,store,config,uniforms,atlas,mas
             visitors.clear();slot.busy=false;slot.job=null;
         };
     }
-    function update(x,z,y,active,detail=.8,view,immediate=false){
+    function update(x,z,y,active,detail=.8,view,immediate=false,targetRadius=0,groundY=y,roofY=y){
         const now=performance.now();advance(now);
         const cx=Math.floor(x/16),cz=Math.floor(z/16);
-        const band=Math.min(catalog.maxY/16-1,Math.max(catalog.minY/16,Math.floor(y/16)));
-        const radius=detail>=1.4?12:detail>=1?10:detail>=.75?9:detail>=.6?6:4;
+        // Anchor the vertical slice to ground/rooftop level when flying overhead so buildings
+        // are never sliced horizontally or rebuilt mid-flight.
+        const anchorY=Math.min(y,Math.max(groundY+24,roofY-12));
+        const band=Math.min(catalog.maxY/16-1,Math.max(catalog.minY/16,Math.floor(anchorY/16)));
+        const radius=targetRadius>0
+            ? Math.max(4,Math.min(32,Math.round(targetRadius)))
+            : (detail>=1.4?12:detail>=1?10:detail>=.75?9:detail>=.6?6:4);
+        uniforms.detailCenter.value.set(x,z);
+        const outer=Math.max(48,radius*16-4),inner=Math.max(24,outer-28);
+        uniforms.detailFeather.value.set(inner,outer);
+        if(radius!==baseRadius)store.setCacheLimit?.(Math.max(96,Math.min(360,Math.ceil((radius/4+2)**2*3.5))));
         if(!(immediate&&cells.size)&&now-lastSort<150&&cx===baseX&&cz===baseZ&&baseBand===band&&baseRadius===radius&&!!wanted.size===active&&lastViewRevision===(view?.revision??-1)){if(retry.size)pump();return}
         baseX=cx;baseZ=cz;baseBand=band;baseRadius=radius;lastViewRevision=view?.revision??-1;lastSort=now;
         const items=[],ahead=[];
         if(active){
-            const low=Math.max(catalog.minY,(band-2)*16),high=Math.min(catalog.maxY,(band+3)*16);
-            for(let j=-radius;j<=radius;j++)for(let i=-radius;i<=radius;i++){
-                if(i*i+j*j>radius*radius+1)continue;
-                const xx=cx+i,zz=cz+j,dist=Math.hypot(xx*16+8-x,zz*16+8-z);
-                box.min.set(xx*16-1,low,zz*16-1);box.max.set(xx*16+17,high,zz*16+17);
-                const row=[xx+','+zz,[xx,zz],dist];
-                if(Math.abs(i)<=1&&Math.abs(j)<=1||view?.current.intersectsBox(box))items.push(row);
-                else if(view?.turning&&view.predicted.intersectsBox(box))ahead.push(row);
+            const low=Math.max(catalog.minY,(band-3)*16),high=Math.min(catalog.maxY,(band+4)*16);
+            const r2=radius*radius+1;
+            for(let j=-radius;j<=radius;j++){
+                const zz=cz+j;if(zz<minCZ||zz>=maxCZ)continue;
+                for(let i=-radius;i<=radius;i++){
+                    if(i*i+j*j>r2)continue;
+                    const xx=cx+i;if(xx<minCX||xx>=maxCX)continue;
+                    const dist=Math.hypot(xx*16+8-x,zz*16+8-z);
+                    box.min.set(xx*16-1,low,zz*16-1);box.max.set(xx*16+17,high,zz*16+17);
+                    const row=[xx+','+zz,[xx,zz],dist];
+                    if(Math.abs(i)<=1&&Math.abs(j)<=1||view?.current.intersectsBox(box))items.push(row);
+                    else if(view?.turning&&view.predicted.intersectsBox(box))ahead.push(row);
+                }
             }
         }
         items.sort((a,b)=>a[2]-b[2]);
-        items.push(...ahead.sort((a,b)=>a[2]-b[2]).slice(0,8));
+        items.push(...ahead.sort((a,b)=>a[2]-b[2]).slice(0,Math.min(20,Math.max(8,radius))));
         wanted=new Map(items.map(([k,c])=>[k,c]));
         for(const [key,c] of cells){
             if(!active){if(immediate)remove(key);else transition(key,c,0,now);continue}
             if(wanted.has(key)){c.kept=now;transition(key,c,1,now)}
-            else if(now-c.kept>1800)transition(key,c,0,now)
+            else if(now-c.kept>2600)transition(key,c,0,now)
         }
         pump();
     }
@@ -222,8 +242,8 @@ export function createBlockScene(T,scene,catalog,store,config,uniforms,atlas,mas
         }
         pump();
     }
-    function readyAt(x,z,y,detail){
-        update(x,z,y,true,detail);
+    function readyAt(x,z,y,detail,targetRadius=0,groundY=y,roofY=y){
+        update(x,z,y,true,detail,null,false,targetRadius,groundY,roofY);
         const key=Math.floor(x/16)+','+Math.floor(z/16);
         if(cells.get(key)?.band===baseBand&&!cells.get(key).dirty)return Promise.resolve();
         return new Promise((resolve,reject)=>{visitors.set(key,{resolve,reject});retry.delete(key);pump()});
@@ -233,5 +253,5 @@ export function createBlockScene(T,scene,catalog,store,config,uniforms,atlas,mas
         for(const k of cells.keys())remove(k);
         scene.remove(group);materials.forEach(m=>m.dispose());templates.dispose();atlas.dispose();
     }
-    return {update,readyAt,invalidate,dispose,get hasCells(){return cells.size>0},get transitioning(){return fading.size>0},get revision(){return revision;}};
+    return {update,readyAt,invalidate,dispose,get hasCells(){return cells.size>0},get loading(){return inflight.size>0},get transitioning(){return fading.size>0},get revision(){return revision;}};
 }

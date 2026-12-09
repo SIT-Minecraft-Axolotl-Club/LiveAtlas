@@ -7,7 +7,9 @@ import {asset} from './assets.js';
 const $=id=>document.getElementById(id);
 function read(key,fallback){try{return JSON.parse(localStorage.getItem(key))??fallback}catch{return fallback}}
 function save(key,val){try{localStorage.setItem(key,JSON.stringify(val))}catch{}}
-const settings=Object.assign({music:.38,sfx:.72,muted:false,distance:1450,quality:'auto',sensitivity:1,stats:false,time:15.5},read('sit.settings',{}));
+const defaultDetail=matchMedia('(pointer:coarse)').matches?96:192;
+const settings=Object.assign({music:.38,sfx:.72,muted:false,distance:1450,detailRadius:defaultDetail,quality:'auto',sensitivity:1,stats:false,time:15.5},read('sit.settings',{}));
+settings.detailRadius=Math.min(512,Math.max(64,Math.round((Number(settings.detailRadius)||defaultDetail)/16)*16));
 if(![0,30,60,120].includes(settings.fpsLimit))settings.fpsLimit=60;
 const params=new URLSearchParams(location.search),hashParams=new URLSearchParams(location.hash.replace(/^#/,''));
 function query(name){let value=params.get(name);if(value===null)value=hashParams.get(name);return value}
@@ -52,7 +54,11 @@ async function engine(){
     onPosition:(x,z)=>postToHost({type:'pixel-campus:position',x,z}),
    });
    // 供宿主页面（LiveAtlas）或验收脚本查询实景状态
-   window.pixelCampus={get state(){return {mode:game?.mode||'',flying:Boolean(game?.flying),embedded,pressed:Number(game?.pressed)||0}}};
+   window.pixelCampus={get state(){
+    const p=game?.positioned?game.position:null,c=game?.positioned?game.cameraPosition:null;
+    return {mode:game?.mode||'',flying:Boolean(game?.flying),embedded,pressed:Number(game?.pressed)||0,
+     x:p?p.x:NaN,y:p?p.y:NaN,z:p?p.z:NaN,camY:c?c.y:NaN};
+   }};
    return game;
   }finally{building=null;$('loader').hidden=true}
  })();
@@ -118,7 +124,7 @@ function setHour(hour){
  if(t){t.value=settings.time;t.nextElementSibling.value=timeText(settings.time)}
 }
 function settingsPanel(){
- const sliders=[['music','背景音乐',0,100,1,Math.round(settings.music*100),'%'],['sfx','音效音量',0,100,1,Math.round(settings.sfx*100),'%'],['distance','渲染视距',450,2400,50,settings.distance,' 格'],['sensitivity','转向灵敏度',50,170,5,Math.round(settings.sensitivity*100),'%']];
+ const sliders=[['music','背景音乐',0,100,1,Math.round(settings.music*100),'%'],['sfx','音效音量',0,100,1,Math.round(settings.sfx*100),'%'],['distance','渲染视距',450,2400,50,settings.distance,' 格'],['detailRadius','高精模型距离',64,512,16,settings.detailRadius,' 格'],['sensitivity','转向灵敏度',50,170,5,Math.round(settings.sensitivity*100),'%']];
  const canFullscreen=Boolean(document.documentElement.requestFullscreen&&document.fullscreenEnabled!==false);
  panel('settings','设置',timeControls()+sliders.map(([id,n,min,max,step,v,s])=>'<label class="setting-row"><span>'+n+'</span><input type="range" aria-label="'+n+'" data-setting="'+id+'" min="'+min+'" max="'+max+'" step="'+step+'" value="'+v+'"><output>'+v+s+'</output></label>').join('')+
  '<label class="setting-row"><span>静音</span><input type="checkbox" id="muteSetting" '+(settings.muted?'checked':'')+'></label>'+
@@ -128,7 +134,7 @@ function settingsPanel(){
 }
 function help(){
  const rows=[
-  ['移动 / 疾跑','W A S D','R'],
+  ['移动 / 疾跑','W A S D','R','双击 W'],
   ['转向','鼠标 / 拖动','方向键'],
   ['步行 / 自由飞行','F','双击空格'],
   ['跳跃 / 上升','空格'],
@@ -187,7 +193,7 @@ content.addEventListener('input',e=>{
  if(t.id==='placeSearch'){drawPlaces(t.value);return}
  const k=t.dataset.setting;
  if(k==='time'){setHour(t.value);return}
- if(k){settings[k]=k==='distance'?+t.value:+t.value/100;t.nextElementSibling.value=t.value+(k==='distance'?' 格':'%');sync();if(k==='distance')game?.renderSettings()}
+ if(k){const isBlocks=k==='distance'||k==='detailRadius';settings[k]=isBlocks?+t.value:+t.value/100;t.nextElementSibling.value=t.value+(isBlocks?' 格':'%');sync();if(isBlocks)game?.renderSettings()}
 });
 content.addEventListener('change',e=>{
  const t=e.target;
